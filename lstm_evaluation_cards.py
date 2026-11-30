@@ -12,6 +12,7 @@ import io
 import json
 from pathlib import Path
 import math
+import hashlib
 
 ROOT = Path(__file__).resolve().parent
 
@@ -37,6 +38,17 @@ def load_evidence(depot: str):
             valid = abs(float(measured['evaluation_mae_kw']) - float(base['test_mae_kw'])) < .02
         except (KeyError, ValueError, TypeError):
             valid = False
+        if base.get('model_sha256'):
+            try:
+                model = ROOT / 'models' / (f'{slug}.keras' if kind.startswith('LSTM 1') else f'long_term_lstm/{slug}/model.keras')
+                same = hashlib.sha256(model.read_bytes()).hexdigest() == base['model_sha256']
+                if kind.startswith('LSTM 1'):
+                    same = same and hashlib.sha256((ROOT / 'models' / f'{slug}_scalers.npz').read_bytes()).hexdigest() == base['scaler_sha256']
+                else:
+                    same = same and [base['mean'], base['std']] == base['normalization']
+                if not same: base, valid = {}, False
+                else: valid = valid and measured.get('model_sha256') == base['model_sha256'] and measured.get('scaler_sha256') == base.get('scaler_sha256') and measured.get('normalization') == base.get('normalization')
+            except (OSError, KeyError): base, valid = {}, False
         result.append((kind, base, measured if valid else {}))
     return result
 

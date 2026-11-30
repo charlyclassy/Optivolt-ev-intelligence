@@ -24,7 +24,7 @@ HORIZON_STEPS = HORIZON_DAYS * STEPS_PER_DAY
 LOOKBACK = STEPS_PER_DAY
 
 
-def evaluate(depot, capacity_kw=None):
+def evaluate(depot):
     # Delayed import keeps --help fast and avoids loading TF before validation.
     import tensorflow as tf
     slug = depot.lower().replace(' ', '_').replace('-', '_')
@@ -95,9 +95,6 @@ def evaluate(depot, capacity_kw=None):
         'evaluation_scope': 'Last 15% of contiguous complete-day history; non-overlapping 72-hour recursive forecasts; targets entirely in test period',
         'comparison_note': 'Different horizon and test-window sampling from 30-day LSTM; scores are not a matched head-to-head test.',
     }
-    if capacity_kw is not None:
-        from lstm_capacity_evaluation import capacity_metrics
-        result.update(capacity_metrics(actual, predicted, capacity_kw))
     out = ROOT / 'models' / 'short_term_lstm_evaluation' / f'{slug}.json'
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(result, indent=2), encoding='utf-8')
@@ -112,10 +109,9 @@ def main():
     selection = parser.add_mutually_exclusive_group(required=True)
     selection.add_argument('--depot', help='Depot name, e.g. "Mount Pleasant"')
     selection.add_argument('--all', action='store_true', help='Evaluate all nine depots')
-    parser.add_argument('--capacity-kw', type=float, default=None, help='Documented depot grid capacity threshold for risk evaluation')
     args = parser.parse_args()
     for depot in (DEPOTS if args.all else (args.depot,)):
-        evaluate(depot, args.capacity_kw)
+        evaluate(depot)
 
 
 if __name__ == '__main__':

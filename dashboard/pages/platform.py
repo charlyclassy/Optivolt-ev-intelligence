@@ -18,47 +18,94 @@ from dashboard import theme as ui
 from evaluation import fmt_pct
 
 
-def _lstm_model_inventory() -> None:
-    """Display the depot LSTM models actually used by operational prediction.
+def _model(bundle, admin: bool) -> None:
+    meta = bundle.metadata
+    pooled = bundle.metrics
+    if "scope" in pooled.columns:
+        pooled = pooled[(pooled["scope"] == "All depots") & (pooled.get("evaluation", "chronological_holdout") == "chronological_holdout")]
+    xgb = pooled[pooled["model"] == "XGBoost"]
+    base = pooled[pooled["model"] != "XGBoost"]
+    mae_text = f"{xgb['mae_kw'].iloc[0]:.2f}" if len(xgb) else "n/a"
+    ui.cards([
+        ui.card("Active model", f"v{bundle.version}", "", ui.esc(bundle.name), "good"),
+        ui.card("Trained on", bundle.trained_at or "n/a", "", f"{meta.get('model_type', '')}"),
+        ui.card("Test MAE", mae_text, "kW", f"Baseline {base['mae_kw'].iloc[0]:.2f} kW" if len(base) else ""),
+        ui.card("Test RMSE", f"{xgb['rmse_kw'].iloc[0]:.2f}" if len(xgb) else "n/a", "kW",
+                f"Baseline {base['rmse_kw'].iloc[0]:.2f} kW" if len(base) else ""),
+        ui.card("Breach recall", fmt_pct(xgb["breach_recall"].iloc[0]) if len(xgb) and "breach_recall" in xgb else "n/a", "",
+                f"False-alarm ratio {fmt_pct(xgb['false_alarm_ratio'].iloc[0])}" if len(xgb) and "false_alarm_ratio" in xgb else ""),
+    ])
+    with st.expander("Active model details"):
+        st.markdown(
+            f"- **Target:** `{meta.get('target')}` at {meta.get('sampling_minutes')}-minute intervals\n"
+            f"- **Features:** {len(bundle.cfg.feature_names)} ({', '.join(bundle.cfg.feature_names[:8])}, ...)\n"
+            f"- **Training data:** {meta.get('training_data', {}).get('source', 'n/a')}, "
+            f"{meta.get('training_data', {}).get('n_depots', 'n/a')} depots\n"
+            f"- **Package folder:** `{bundle.path.relative_to(config.ROOT)}`"
+        )
+        st.download_button("Download active model package (.zip)", model_loader.package_zip_bytes(bundle.path),
+                           file_name=f"global_model_v{bundle.version}.zip", mime="application/zip",
+                           icon=":material/download:")
 
-    The former global XGBoost package is a historical benchmark, not an
-    operational model. Do not expose its activation workflow as a way to
-    replace the application's active LSTM forecasting models.
-    """
-    import depot_updates as dep
+    st.markdown("**Replace the model**")
+    ui.note("Upload a .zip containing xgboost_model.json, model_metadata.json, feature_config.json and "
+            "model_metrics.csv. The package is checked before it can be activated; the current model is kept for rollback.")
+    uploaded = st.file_uploader("Model package (.zip)", type=["zip"], key="model_upload", label_visibility="collapsed")
+    staging = config.MODELS_DIR / "_staging"
+    if uploaded is None:
+        shutil.rmtree(staging, ignore_errors=True)
+    else:
+        try:
+            model_loader.extract_package(uploaded.getvalue(), staging)
+            checks = model_loader.validate_package(staging)
+        except model_loader.ModelPackageError as exc:
+            st.error(str(exc), icon=":material/error:")
+            checks = []
+        if checks:
+            st.dataframe(pd.DataFrame([{"Check": c.name, "Result": "✓ Passed" if c.passed else "✕ Failed",
+                                        "Detail": c.detail} for c in checks]), hide_index=True, width="stretch",
+                         height=38 + 35 * len(checks))
+            if model_loader.is_valid(checks):
+                new_version = next((c.detail for c in checks if c.name == "Model metadata"), "")
+                st.success(f"Compatible model package: {new_version}", icon=":material/check_circle:")
+                if st.button("Activate this model", type="primary", icon=":material/published_with_changes:"):
+                    try:
+                        model_loader.activate_package(staging)
+                        activated = model_loader.load_bundle(config.ACTIVE_MODEL_DIR)
+                        storage.log_model_event("Activated", activated.version,
+                                                f"Replaced v{bundle.version} with uploaded package {uploaded.name}",
+                                                services.user_email())
+                        shutil.rmtree(staging, ignore_errors=True)
+                        st.session_state.pop("model_upload", None)
+                        st.session_state["model_notice"] = f"Model v{activated.version} is now active. v{bundle.version} was archived."
+                        st.rerun()
+                    except model_loader.ModelPackageError as exc:
+                        st.error(str(exc), icon=":material/error:")
+            else:
+                st.error("This model package is not compatible and was rejected. The active model is unchanged.",
+                         icon=":material/error:")
+                shutil.rmtree(staging, ignore_errors=True)
 
-    st.subheader("Operational forecasting models · LSTM")
-    st.caption(
-        "Demand Prediction loads the selected depot's active Keras LSTM model "
-        "and its paired scaler. The 30-day workflow uses its dedicated depot LSTM "
-        "when that forecasting method is selected."
-    )
-    names = dep.visible_depots()
-    if not names:
-        st.info("No depots are registered. Add a depot in Depot Setup.")
+    st.markdown("**Previous models (rollback)**")
+    archive = model_loader.list_archive()
+    if not archive:
+        ui.empty_state("No previous models", "When a model is replaced, the previous one is kept here for rollback.")
         return
-
-    rows = []
-    for name in names:
-        model, scaler = dep.active_paths(name)
-        long_model = config.ROOT / "models" / "long_term_lstm" / name.lower().replace(" ", "_") / "model.keras"
-        model_ready = model.is_file() and scaler.is_file()
-        rows.append({
-            "Depot": name,
-            "Operational model": "LSTM" if model_ready else "Unavailable",
-            "15-minute model": "Ready" if model_ready else "Model or scaler missing",
-            "30-day dedicated LSTM": "Available" if long_model.is_file() else "Unavailable",
-            "Active model file": model.name if model_ready else "—",
-        })
-    df = pd.DataFrame(rows)
-    ready = int(df["15-minute model"].eq("Ready").sum())
-    st.metric("Depots with active short-term LSTM", f"{ready} / {len(df)}")
-    st.dataframe(df, hide_index=True, use_container_width=True)
-    st.info(
-        "XGBoost remains in the repository for historical benchmarking only. "
-        "It is not activated by this page and is not used for the operational forecasts "
-        "shown in Demand Prediction. To train or activate an LSTM, use Depot Setup."
-    )
+    labels = {i: f"v{a['model_version']} ({a['model_name']}), trained {a['trained_at']}, archived {a['archived'][:8]}"
+              for i, a in enumerate(archive)}
+    left, right = st.columns([3, 1], vertical_alignment="bottom")
+    pick = left.selectbox("Archived model", list(labels), format_func=labels.get)
+    if right.button("Roll back", icon=":material/undo:", width="stretch"):
+        try:
+            target = archive[pick]
+            model_loader.rollback(target["folder"])
+            storage.log_model_event("Rolled back", str(target["model_version"]),
+                                    f"Re-activated v{target['model_version']}; v{bundle.version} archived",
+                                    services.user_email())
+            st.session_state["model_notice"] = f"Rolled back to model v{target['model_version']}."
+            st.rerun()
+        except model_loader.ModelPackageError as exc:
+            st.error(str(exc), icon=":material/error:")
 
 
 def _organisations() -> None:
@@ -127,14 +174,23 @@ def render() -> None:
     if not services.is_owner():
         st.error("This page is only available to the platform owner.", icon=":material/lock:")
         return
-    ui.page_header("Platform", "Customers, sign-up, active depot LSTM models and activity",
-                   config.PRODUCT_NAME, [("Role", "Platform owner"), ("Forecast model", "LSTM")])
-    tabs = st.tabs(["Organisations", "Sign-up", "LSTM Models", "Activity"])
+    try:
+        bundle = services.get_bundle()
+    except model_loader.ModelPackageError as exc:
+        bundle = None
+        st.error(f"The forecasting model could not be loaded. {exc}")
+    ui.page_header("Platform", "Customers, sign-up, the shared forecasting model and activity", config.PRODUCT_NAME,
+                   [("Role", "Platform owner")] + ([("Model", f"v{bundle.version}")] if bundle else []))
+    notice = st.session_state.pop("model_notice", None)
+    if notice:
+        st.success(notice, icon=":material/check_circle:")
+    tabs = st.tabs(["Organisations", "Sign-up", "Model", "Activity"])
     with tabs[0]:
         _organisations()
     with tabs[1]:
         _signup()
     with tabs[2]:
-        _lstm_model_inventory()
+        if bundle is not None:
+            _model(bundle, True)
     with tabs[3]:
         _activity()

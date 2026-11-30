@@ -1148,8 +1148,19 @@ def sidebar() -> None:
         previous = st.session_state.get("optivolt_portfolio_selection", "All 9 Depots")
         if previous not in optivolt_choices:
             st.session_state["optivolt_portfolio_selection"] = "All 9 Depots"
+        def _sidebar_depot_changed():
+            # Widget callbacks execute before the next page render, so synchronising
+            # here avoids modifying an already-created Streamlit widget.
+            new_depot = st.session_state.get("optivolt_portfolio_selection")
+            if new_depot in dep.visible_depots():
+                st.session_state["dw_forecast_depot"] = new_depot
+                st.session_state["current_depot"] = new_depot
+                for key in ("active_uploaded_pipeline", "active_uploaded_pipeline_depot", "_uploaded_horizon_cache"):
+                    st.session_state.pop(key, None)
+
         chosen = st.selectbox("Depot selection", optivolt_choices,
-                              key="optivolt_portfolio_selection", label_visibility="collapsed")
+                              key="optivolt_portfolio_selection", label_visibility="collapsed",
+                              on_change=_sidebar_depot_changed)
         st.caption("Portfolio overview" if chosen == "All 9 Depots" else f"LSTM depot: {chosen}")
         # Keep the authenticated workspace setting in sync when a named built-in depot is chosen.
         if chosen != "All 9 Depots" and keys:
