@@ -12,7 +12,6 @@ from train_long_term_lstm import ROOT, INPUT_DAYS, OUTPUT_DAYS, load_days, windo
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--depot', required=True)
-    parser.add_argument('--capacity-kw', type=float, default=None, help='Documented depot grid capacity threshold for risk evaluation')
     args = parser.parse_args()
     import keras
     slug = args.depot.replace(' ', '_')
@@ -42,9 +41,6 @@ def main():
                 test_mape_pct=mape, test_peak_error_kw=peak_error,
                 mape_min_actual_kw=.1,
                 peak_error_definition='Mean absolute peak error across held-out 30-day windows')
-    if args.capacity_kw is not None:
-        from lstm_capacity_evaluation import capacity_metrics
-        meta.update(capacity_metrics(actual, predicted, args.capacity_kw))
     meta_path.write_text(json.dumps(meta, indent=2))
     print(json.dumps({k: meta[k] for k in ('test_mae_kw', 'test_rmse_kw',
           'test_r2', 'test_mape_pct', 'test_peak_error_kw')}, indent=2))

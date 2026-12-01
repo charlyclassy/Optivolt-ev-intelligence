@@ -1176,13 +1176,7 @@ def sidebar() -> None:
             f'<div class="role">{role}</div></div></div>',
             unsafe_allow_html=True,
         )
-        st.markdown("""<style>
-        [data-testid="stSidebar"] [class*="st-key-ov_sign_out"] button {background:#344575!important;border:1px solid #8294bf!important;color:#fff!important;-webkit-text-fill-color:#fff!important;opacity:1!important;}
-        [data-testid="stSidebar"] [class*="st-key-ov_sign_out"] button * {color:#fff!important;-webkit-text-fill-color:#fff!important;}
-        [data-testid="stSidebar"] [class*="st-key-ov_sign_out"] button:hover {background:#43598d!important;}
-        [data-testid="stSidebar"] [class*="st-key-ov_sign_out"] button:focus-visible {outline:2px solid #a5d8ff!important;outline-offset:2px;}
-        </style>""", unsafe_allow_html=True)
-        if st.button("Sign out", key="ov_sign_out", icon=":material/logout:", width="stretch"):
+        if st.button("Sign out", icon=":material/logout:", width="stretch"):
             database.drop_session(st.session_state.get("session_token"))
             database.audit(user["org_id"], user["email"], "Signed out")
             for key in ("user", "session_token", "settings", "depot_selector", "forecast_stamps"):
