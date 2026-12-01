@@ -1327,7 +1327,7 @@ def render_fast_forecast(name):
             ('Balanced accuracy', measured('test_balanced_accuracy', 'balanced_accuracy', scale=100, unit='%')),
             ('Capacity-breach recall', measured('test_breach_recall', 'breach_recall', scale=100, unit='%')),
             ('False alarm ratio', ('No alerts issued' if metadata.get('_risk_evidence_verified') and metadata.get('_risk_no_predicted_alerts') else measured('test_false_alarm_ratio', 'false_alarm_ratio', scale=100, unit='%'))),
-            ('Peak-demand MAE', measured('test_peak_demand_mae_kw', 'peak_demand_mae_kw', 'test_peak_error_kw', unit=' kW')),
+            ('Peak-demand MAE', measured('test_peak_demand_mae_kw', 'peak_demand_mae_kw', unit=' kW')),
             ('Training duration', measured('training_seconds', 'training_duration_seconds', 'training_time_seconds', unit=' s')),
         ]
 
@@ -1353,14 +1353,13 @@ def render_fast_forecast(name):
             '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;">'
             + ''.join(cells) + '</div></div>'
         )
-    import streamlit.components.v1 as _eval_components
-    st.markdown('#### Nine-criteria evaluation · LSTM 1 and LSTM 2')
-    st.caption('Nine criteria for each saved model. Capacity-risk scores use matched historical held-out predictions and the depot planning threshold; training duration is not available without the original training log.')
+    st.markdown('#### Saved model evaluation')
+    st.caption('Historical held-out results for the selected depot. See Model Performance for the full evaluation.')
     _left_card, _right_card = st.columns(2, gap='medium')
     with _left_card:
-        _eval_components.html('<html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;padding:0;background:transparent;font-family:Inter,Arial,sans-serif}*{box-sizing:border-box}</style></head><body>'+_nine_scorecard('LSTM 1 · Short-term', 'Recursive forecast · 72 hours', _short_metrics, _short_meta)+'</body></html>', height=655, scrolling=False)
+        st.markdown(_nine_scorecard('LSTM 1 · Short-term', 'Recursive forecast', _short_metrics, _short_meta), unsafe_allow_html=True)
     with _right_card:
-        _eval_components.html('<html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;padding:0;background:transparent;font-family:Inter,Arial,sans-serif}*{box-sizing:border-box}</style></head><body>'+_nine_scorecard('LSTM 2 · Long-term', 'Direct forecast · 30 days', _long_metrics, _long_meta)+'</body></html>', height=655, scrolling=False)
+        st.markdown(_nine_scorecard('LSTM 2 · Long-term', 'Direct forecast', _long_metrics, _long_meta), unsafe_allow_html=True)
     with st.expander('Additional saved-model diagnostics · MAPE and single-peak error', expanded=False):
         st.caption('These are separate diagnostics, not substitutes for any of the nine criteria. MAPE can be unstable near zero demand. Single-peak error is not daily peak-demand MAE.')
         st.dataframe(pd.DataFrame([
@@ -1383,20 +1382,23 @@ def render_fast_forecast(name):
             '**Confidence:** These metrics support an evidence-based assessment, but reliability '
             'also depends on avoiding missed peaks and performing well on unseen real data.'
         )
-    st.caption('Peak-demand MAE compares actual and predicted maxima per evaluation window (72 hours for LSTM 1; 30 days for LSTM 2). Capacity-risk scores are historical and threshold-specific. No alerts issued means the false-alarm ratio denominator is zero, not a measured 0% rate. Original training durations were not saved. Bexleyheath four-model experiment results are separate.')
-    st.markdown('#### Forecast settings')
-    scenario = mode.startswith('Future demand prediction')
-    future_date = None
-    growth_pct = 0
-    if scenario:
-        future_date = st.date_input('Prediction start date',
-            value=date.today() + timedelta(days=1), min_value=date.today(),
-            key=f'future_prediction_start_{_slug(name)}')
-        with st.expander('How the future prediction is generated', expanded=False):
-            st.write('The saved LSTM uses a historical-pattern input for the day before the selected date, with no assumed demand growth. This input is not measured future demand.')
-            if hours > 72:
-                st.write('The first 72 hours use recursive LSTM predictions; the remaining period uses historical demand profiles. This is a hybrid forecast.')
-            st.write('For fleet growth assumptions, use Fleet Growth & Capacity Planning.')
+    with st.expander('Evaluation scope and limitations', expanded=False):
+        st.caption('Peak-demand MAE compares actual and predicted maxima per evaluation window (72 hours for LSTM 1; 30 days for LSTM 2). Capacity-risk scores are historical and threshold-specific. No alerts issued means the false-alarm ratio is undefined, not a measured 0% rate. Original training durations were not saved.')
+    with st.container(border=True):
+        st.markdown('<div class="ov-section"><strong>Forecast configuration</strong><small>Selected depot · prediction date</small></div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="ov-period"><strong>Selected depot:</strong> {_html.escape(str(name))} · <strong>Forecast horizon:</strong> {int(hours)} hours</div>', unsafe_allow_html=True)
+        scenario = mode.startswith('Future demand prediction')
+        future_date = None
+        growth_pct = 0
+        if scenario:
+            future_date = st.date_input('Prediction start date',
+                value=date.today() + timedelta(days=1), min_value=date.today(),
+                key=f'future_prediction_start_{_slug(name)}')
+            with st.expander('How the future prediction is generated', expanded=False):
+                st.write('The saved LSTM uses a historical-pattern input for the day before the selected date, with no assumed demand growth. This input is not measured future demand.')
+                if hours > 72:
+                    st.write('The first 72 hours use recursive LSTM predictions; the remaining period uses historical demand profiles. This is a hybrid forecast.')
+                st.write('For fleet growth assumptions, use Fleet Growth & Capacity Planning.')
 
     # Always render the action, including for newly added depots and after a
     # forecast has already been generated. Check prerequisites without loading TF.
@@ -1433,8 +1435,10 @@ def render_fast_forecast(name):
         int(growth_pct) if scenario else None,
         float(capacity), model_revision(name), dataset_revision(name),
     )
-    clicked = st.button('Generate forecast', type='primary',
-                        key=f'generate_{_slug(name)}', disabled=bool(missing))
+    with st.container(border=True):
+        st.caption('Run the selected forecast using the configured depot and saved model.')
+        clicked = st.button('Generate forecast', type='primary', use_container_width=True,
+                            key=f'generate_{_slug(name)}', disabled=bool(missing))
     if missing:
         st.session_state.pop(result_key, None)
         return
@@ -1470,7 +1474,8 @@ def render_fast_forecast(name):
         seed = hist
     try:
         if scenario:
-            st.markdown(f'<div class="ov-period"><strong>Prediction period · {hours} hours</strong> &nbsp; {pred.index[0]:%d %b %Y %H:%M} – {(pred.index[-1] + pd.Timedelta(minutes=15)):%d %b %Y %H:%M} (end exclusive)</div>', unsafe_allow_html=True)
+            period_label = f"{hours // 24} days" if hours >= 48 and hours % 24 == 0 else f"{hours} hours"
+            st.markdown(f'<div class="ov-period"><strong>Prediction period · {period_label}</strong> &nbsp; {pred.index[0]:%d %b %Y %H:%M} – {(pred.index[-1] + pd.Timedelta(minutes=15)):%d %b %Y %H:%M} (end exclusive)</div>', unsafe_allow_html=True)
             if method.startswith('Dedicated'):
                 st.caption('**Forecast method: LSTM 2 — Long-term forecast.** '
                            'A 30-day forecast using the saved long-term model.')
@@ -1517,57 +1522,20 @@ def render_fast_forecast(name):
         excess_kw = max(0.0, peak - capacity)
         breach_hours = float(breaches.sum()) * 0.25
         warning_hours = float(warnings.sum()) * 0.25
-        a, b, c = st.columns(3)
-        a.metric('Highest expected electricity demand', f'{peak:.2f} kW')
-        b.metric('Maximum electricity available', f'{capacity:.1f} kW')
-        c.metric('Maximum predicted capacity exceedance' if excess_kw > 0 else 'Minimum spare grid capacity',
-                 f'{excess_kw:.2f} kW' if excess_kw > 0 else f'{capacity - peak:.2f} kW')
-        d, e, f = st.columns(3)
-        d.metric('Total electricity expected to be used', f'{energy_kwh:,.1f} kWh')
-        e.metric('Time demand may reach or exceed the limit', f'{breach_hours:g} hours')
-        f.metric('Busiest predicted time', peak_time.strftime('%d %b %H:%M'))
+        from forecast_ui import cards, panel
+        cards([('Highest expected electricity demand', f'{peak:.2f} kW'), ('Maximum electricity available', f'{capacity:.1f} kW'), ('Maximum predicted capacity exceedance' if excess_kw > 0 else 'Minimum spare grid capacity', f'{excess_kw:.2f} kW' if excess_kw > 0 else f'{capacity-peak:.2f} kW'), ('Total electricity expected to be used', f'{energy_kwh:,.1f} kWh'), ('Time demand may reach or exceed the limit', f'{breach_hours:g} hours'), ('Busiest predicted time', peak_time.strftime('%d %b %H:%M'))])
 
-        # Plain-language interpretation. The forecast is a prediction, not a measured overload.
-        # Inline colours keep the message readable even with the app's global Streamlit theme.
-        if breaches.any():
-            percent_above = (excess_kw / capacity * 100.0) if capacity > 0 else 0.0
-            whole_window = bool(breaches.all())
-            duration_text = (f'throughout the next {len(pred) * 0.25:g} hours'
-                             if whole_window else f'for about {breach_hours:g} hours during this forecast')
-            st.markdown(f"""
-<div style="background:#112C52;border:2px solid #F2BA59;border-radius:16px;
-            padding:20px 22px;color:#FFFFFF;-webkit-text-fill-color:#FFFFFF;margin:12px 0;">
-  <div style="font-size:1.18rem;font-weight:750;color:#FFFFFF;-webkit-text-fill-color:#FFFFFF;">
-    ⚠️ Warning: Predicted electricity demand exceeds grid capacity
-  </div>
-  <p style="color:#FFFFFF;-webkit-text-fill-color:#FFFFFF;margin:12px 0;">
-    Your depot may need more electricity than its grid connection can provide {duration_text}.
-    At the busiest point, demand could reach <b>{peak:.2f} kW</b>, but the available
-    capacity is <b>{capacity:.2f} kW</b>. That is <b>{excess_kw:.2f} kW</b>
-    ({percent_above:.0f}%) above the limit.
-  </p>
-  <div style="font-weight:750;color:#FFFFFF;-webkit-text-fill-color:#FFFFFF;">Recommended actions</div>
-  <ul style="color:#FFFFFF;-webkit-text-fill-color:#FFFFFF;margin:8px 0 12px 0;">
-    <li>Stagger vehicle charging so fewer vehicles charge at once.</li>
-    <li>Reduce charging during the busiest periods using managed charging.</li>
-    <li>Move flexible charging to quieter hours where possible.</li>
-    <li>Check that the configured {capacity:.2f} kW grid limit is correct.</li>
-    <li>If the problem continues, consider more grid capacity or on-site energy storage.</li>
-  </ul>
-  <p style="font-size:0.88rem;color:#FFFFFF;-webkit-text-fill-color:#FFFFFF;margin:0;">
-    This is a forecast, not a confirmed electricity overload. Actual demand may differ.
-  </p>
-</div>""", unsafe_allow_html=True)
-        elif warnings.any():
-            st.info(f'Your depot is expected to stay within its {capacity:.2f} kW grid limit, '
-                    f'but demand may reach at least 80% of that limit for about {warning_hours:g} hours. '
-                    'Consider staggering charging during busy periods. '
-                    'This is a forecast, not a measurement.')
+        try:
+            from forecast_ui import assessment
+        except ImportError:
+            assessment = None
+        if assessment is not None:
+            assessment(peak, capacity, int(warnings.sum()) * 15, int(breaches.sum()) * 15, depot=name)
         else:
-            st.info(f'The model predicts demand below the {capacity:.2f} kW grid limit and its 80% warning threshold. '
-                    'This does not establish that the depot will remain within capacity.')
+            panel('Forecast Capacity Assessment',
+                  f'Warning threshold: {capacity * 0.8:.2f} kW. Warning exposure: {int(warnings.sum()) * 15} min. Breach exposure: {int(breaches.sum()) * 15} min. Forecasts are estimates, not measurements.',
+                  'critical' if breaches.any() else 'warning' if warnings.any() else 'normal')
 
-        st.caption('Forecasts are estimates, not measurements. Recursive LSTM predictions can lose daily peaks; use validated performance metrics and capacity planning before operational decisions.')
         fig = go.Figure()
         fig.add_trace(go.Scatter(
             x=pred.index, y=pred.values,

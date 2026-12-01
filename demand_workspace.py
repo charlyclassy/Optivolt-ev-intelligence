@@ -57,10 +57,8 @@ def render(selected=None):
                     _series = _snapshot['demand_kw']
                     _reference_reader = getattr(_ov_forecast_store, 'forecast_reference', None)
                     _ref = _reference_reader(_snapshot) if callable(_reference_reader) else None
-                    _col1, _col2, _col3 = st.columns(3)
-                    _col1.metric('Saved LSTM peak', f'{max(_series):.2f} kW')
-                    _col2.metric('Forecast grid limit', f"{float(_snapshot['capacity_kw']):.2f} kW")
-                    _col3.metric('Forecast readings', f'{len(_series):,}')
+                    from forecast_ui import cards
+                    cards([('Saved LSTM peak', f'{max(_series):.2f} kW'), ('Forecast grid limit', f"{float(_snapshot['capacity_kw']):.2f} kW"), ('Forecast readings', f'{len(_series):,}')])
                     render_card('Shared LSTM forecast reference', f'{depot} · {_snapshot["model"]}. This saved prediction is the common baseline for Planning, System Alerts and Reports.', tone='blue', reference=_ref)
                     _status_reader = getattr(_ov_forecast_store, 'last_save_status', None)
                     _save_diagnostics = _status_reader() if callable(_status_reader) else {}

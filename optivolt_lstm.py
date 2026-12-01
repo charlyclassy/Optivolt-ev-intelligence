@@ -7467,35 +7467,55 @@ elif nav_selection == "🚗 Scenario Analysis":
         )
         st.markdown(scenario_table_html, unsafe_allow_html=True)
 
-        # Optional interpretation: keep the comparison table visible by default.
-        with st.expander("Interpret these forecast results", expanded=False):
+        # Always-visible interpretation card; values come from the current scenario.
+        with st.container(key="ov_forecast_interpretation"):
             peak_change_pct = (scenario_peak - base_peak) / base_peak * 100 if base_peak > 0 else None
             energy_change_pct = energy_delta / base_energy_kwh * 100 if base_energy_kwh > 0 else None
-            peak_phrase = (
-                f"{abs(peak_change_pct):.1f}% {'higher' if peak_change_pct >= 0 else 'lower'}"
-                if peak_change_pct is not None else "different"
-            )
-            energy_phrase = (
-                f"{abs(energy_change_pct):.1f}% {'more' if energy_change_pct >= 0 else 'less'}"
-                if energy_change_pct is not None else "a different amount of"
+            def _change_label(value):
+                if value is None:
+                    return "Baseline is zero"
+                if abs(value) < 0.05:
+                    return "No material change"
+                return f"{abs(value):.1f}% {'higher' if value > 0 else 'lower'}"
+            def _duration_label(minutes):
+                hours, mins = divmod(int(round(minutes)), 60)
+                return " ".join(([f"{hours} hour" + ("s" if hours != 1 else "")] if hours else []) + ([f"{mins} minute" + ("s" if mins != 1 else "")] if mins else [])) or "0 minutes"
+            _tiles = [
+                ("Peak demand", f"{scenario_peak:.1f} kW", _change_label(peak_change_pct), "#E1EDFC", "#153C69"),
+                ("Energy (total)", f"{scenario_energy_kwh:,.1f} kWh", _change_label(energy_change_pct), "#DDF3EB", "#145747"),
+                ("Warning exposure", ("None predicted" if scenario_warning_minutes == 0 else _duration_label(scenario_warning_minutes)), f"{scenario_warning_intervals} × 15-minute intervals", ("#DDF3EB" if scenario_warning_minutes == 0 else "#FFF2D2"), ("#145747" if scenario_warning_minutes == 0 else "#805000")),
+                ("Breach exposure", f"{scenario_breach_minutes:,.0f} min", ("No breaches projected" if scenario_breach_minutes == 0 else _duration_label(scenario_breach_minutes)), ("#DDF3EB" if scenario_breach_minutes == 0 else "#FCE5E5"), ("#145747" if scenario_breach_minutes == 0 else "#922323")),
+            ]
+            _tile_html = ''.join(
+                f'<div style="background:{bg};color:{fg};border-radius:12px;padding:16px;min-width:0;">'
+                f'<div style="font-weight:600;font-size:.9rem;">{label}</div>'
+                f'<div style="font-weight:800;font-size:1.45rem;overflow-wrap:anywhere;">{value}</div>'
+                f'<div style="font-size:.85rem;font-weight:600;">{detail}</div></div>'
+                for label, value, detail, bg, fg in _tiles
             )
             st.markdown(
-                f"**Peak demand:** The LSTM baseline peaks at **{base_peak:.1f} kW**, "
-                f"while the planning-based forecast peaks at **{scenario_peak:.1f} kW** "
-                f"({peak_phrase}). "
-                f"The baseline peak occurs at **{base_peak_time:%d %b %Y, %H:%M}** "
-                f"and the planning-based peak at **{planning_peak_time:%d %b %Y, %H:%M}**.\n\n"
-                f"**Energy:** Total forecast demand changes from **{base_energy_kwh:.1f} kWh** "
-                f"to **{scenario_energy_kwh:.1f} kWh**, representing {energy_phrase} energy "
-                f"over the same forecast window.\n\n"
-                f"**Capacity headroom:** Remaining headroom changes from **{base_headroom:.1f} kW** "
-                f"to **{scenario_headroom:.1f} kW**. "
-                f"The planning scenario has **{scenario_warning_minutes:.0f} minutes** of warning "
-                f"exposure and **{scenario_breach_minutes:.0f} minutes** of capacity-breach exposure.\n\n"
-                "**Interpretation:** The planning-based forecast is a scenario derived from "
-                "the saved LSTM baseline, not a separately trained forecasting model. "
-                "This comparison assesses operational impact; it does not establish "
-                "LSTM accuracy relative to other algorithms."
+                '<div style="border:1px solid #B8D1ED;border-radius:16px;overflow:hidden;'
+                'background:#F5F8FC;box-shadow:0 6px 18px rgba(16,43,80,.09);margin:16px 0;">'
+                '<div style="background:#173D69;color:#FFFFFF;font-size:1.3rem;font-weight:800;padding:16px 20px;">'
+                'Forecast Results Interpretation</div>'
+                '<div style="padding:16px;">'
+                '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;">'
+                + _tile_html + '</div>'
+                '<div style="margin-top:14px;background:#FFFFFF;color:#102B50;border:1px solid #D4E0ED;'
+                'border-radius:12px;padding:16px;line-height:1.65;">'
+                f'<p><strong>Peak demand:</strong> The LSTM baseline peaks at <strong>{base_peak:.1f} kW</strong>, '
+                f'while the planning-based forecast peaks at <strong>{scenario_peak:.1f} kW</strong> '
+                f'({_change_label(peak_change_pct)}). Baseline peak: <strong>{base_peak_time:%d %b %Y, %H:%M}</strong>; '
+                f'planning peak: <strong>{planning_peak_time:%d %b %Y, %H:%M}</strong>.</p>'
+                f'<p><strong>Energy:</strong> Forecast energy changes from <strong>{base_energy_kwh:,.1f} kWh</strong> '
+                f'to <strong>{scenario_energy_kwh:,.1f} kWh</strong> ({_change_label(energy_change_pct)}) over the same window.</p>'
+                f'<p><strong>Capacity headroom:</strong> Remaining headroom changes from <strong>{base_headroom:.1f} kW</strong> '
+                f'to <strong>{scenario_headroom:.1f} kW</strong>. Warning exposure is {_duration_label(scenario_warning_minutes)} '
+                f'and breach exposure is {_duration_label(scenario_breach_minutes)} (cumulative, not necessarily continuous). Warning duration includes capacity-breach intervals; do not add the two durations.</p>'
+                '<p style="margin-bottom:0;"><strong>Interpretation:</strong> The planning-based forecast is derived from the saved '
+                'LSTM baseline, not a separately trained forecasting model. This comparison assesses operational impact, '
+                'not accuracy relative to other algorithms. Results are indicative and subject to forecast uncertainty.</p>'
+                '</div></div></div>', unsafe_allow_html=True,
             )
             if scenario_headroom < 0:
                 st.warning(f"**Planning action:** The adjusted scenario exceeds the configured planning capacity "
@@ -7536,10 +7556,17 @@ elif nav_selection == "⚙️ Model Performance":
     _performance_depot = st.session_state.get("current_depot", "")
     _optivolt_info_cards([
         ("SELECTED DEPOT", _performance_depot or "Not selected"),
-        ("EVALUATION DATA", f"{_performance_depot} readings only"),
+        ("VALIDATION DATA", "Historical readings"),
         ("GRID CAPACITY", f"{float(st.session_state['grid_limit']):,.1f} kW"),
-        ("MODEL COMPARISON", "Four models · opt-in training"),
+        ("FORECASTING MODELS", "2 LSTM models"),
     ])
+    # Saved LSTM 1 / LSTM 2 evaluation from their original held-out windows.
+    # This comparison is separate from the Bexleyheath four-model experiment.
+    try:
+        from lstm_evaluation_cards import render as _render_saved_lstm_evidence
+        _render_saved_lstm_evidence(_performance_depot, st.session_state.get("grid_limit"))
+    except (ImportError, OSError, ValueError, TypeError, KeyError) as _saved_lstm_evidence_error:
+        st.warning(f"Saved LSTM evaluation cards are unavailable: {_saved_lstm_evidence_error}")
     st.caption("Evidence is depot-specific. A model trained elsewhere is not evidence of this depot's accuracy until evaluated on its own held-out readings.")
     _optivolt_result_card("How to read model performance",
         "Lower MAE and RMSE mean smaller demand prediction errors. Breach recall measures how many real grid-capacity breaches were detected. A good average error does not guarantee safe breach detection.",
@@ -7605,9 +7632,9 @@ elif nav_selection == "⚙️ Model Performance":
             _plot.add_scatter(x=_plot_times, y=_l[:400], mode="lines", name="Saved LSTM")
             _plot.add_scatter(x=_plot_times, y=_b[:400], mode="lines", name="Previous-day baseline")
             _plot.update_layout(title="Historical held-out actual vs predicted (first 400 valid readings)",
-                                xaxis_title="Held-out date and time", yaxis_title="Demand (kW)", height=400,
+                                xaxis_title="Held-out date and time", yaxis_title="Demand (kW)", height=350, margin=dict(l=55,r=20,t=45,b=65),
                                 font=dict(color="#17263B", size=14),
-                                legend=dict(font=dict(color="#17263B", size=13)),
+                                legend=dict(orientation="h", y=1.02, x=0, yanchor="bottom", font=dict(color="#17263B", size=12)),
                                 xaxis=dict(tickfont=dict(color="#334155", size=12)),
                                 yaxis=dict(tickfont=dict(color="#334155", size=12)))
             st.plotly_chart(_plot, use_container_width=True)
@@ -7634,6 +7661,14 @@ elif nav_selection == "⚙️ Model Performance":
                 st.plotly_chart(_error, use_container_width=True)
         else:
             st.info("No valid held-out observations are available for this depot.")
+    with st.expander("Archived research & benchmark evaluation · Bexleyheath", expanded=False):
+        try:
+            from nine_criteria_dashboard import render_archived_four_model_comparison
+            _archive_dir = Path(__file__).resolve().parent
+            render_archived_four_model_comparison(_archive_dir / 'model_comparison_metrics.csv', _archive_dir / 'heldout_predictions_all_models.csv')
+        except (ImportError, OSError, ValueError, KeyError) as exc:
+            st.warning(f'Archived comparison unavailable: {exc}')
+
     # Final four-model comparison is archived Bexleyheath evidence only.
     if _performance_depot == "Bexleyheath" and FINAL_METRICS_FILE.exists():
         try:
@@ -9457,7 +9492,7 @@ elif nav_selection == "📜 Archive History":
     )
 
 elif nav_selection == "⚙️ Settings / Admin":
-    st.title("⚙️ Settings / Admin")
+    st.title("⚙️ Admin Settings")
     st.caption(
         "Manage depot thresholds, forecast display, and upload settings. Advanced model details are available below."
     )
@@ -9466,36 +9501,48 @@ elif nav_selection == "⚙️ Settings / Admin":
         st.success(st.session_state["settings_flash_message"])
         st.session_state["settings_flash_message"] = None
 
-    st.markdown(
-        f"""
-        <div style="
-            background:linear-gradient(135deg,#E8F3FF,#E8F8F4);
-            border:1px solid #B7D6EC;
-            border-radius:14px;
-            padding:14px 16px;
-            margin:8px 0 18px 0;">
-            <div style="font-size:.72rem;font-weight:800;color:#37627F;
-                        text-transform:uppercase;letter-spacing:.08em;margin-bottom:7px;">
-                Currently Applied Settings
-            </div>
-            <div style="font-weight:750;color:#102A43;line-height:1.75;">
-                Organisation: {st.session_state.get('org_name', 'Optivolt Solutions Limited')}<br>
-                Forecast horizon: {int(st.session_state.get('forecast_horizon', 24))} hours ·
-                Chart height: {int(st.session_state.get('preferred_chart_height', 450))} px ·
-                Layout: {st.session_state.get('display_density', 'Compact')} ·
-                Theme: {st.session_state.get('display_theme', 'Optivolt Blue / Teal')}<br>
-                Minimum upload history: {int(st.session_state.get('min_upload_history_days', 28))} days ·
-                Uploaded-depot retraining: {int(st.session_state.get('retrain_epochs', LSTM_EPOCHS))} epochs /
-                batch {int(st.session_state.get('retrain_batch_size', LSTM_BATCH_SIZE))}
-<br>
-                Settings audit entries: {len(st.session_state.get('admin_change_log', []))}
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+    # Admin-only presentation. Native widgets and callbacks remain unchanged.
+    st.markdown("""<style>
+    section[data-testid="stMain"]:has(.ov-admin-summary) [data-testid="stVerticalBlock"] {gap:.65rem!important;}
+    section[data-testid="stMain"]:has(.ov-admin-summary) [data-testid="stExpander"] details {border:1px solid #c8d9eb!important;border-radius:13px!important;overflow:hidden;background:#fff!important;}
+    section[data-testid="stMain"]:has(.ov-admin-summary) [data-testid="stExpander"] summary {background:#17385d!important;padding:.75rem 1rem!important;}
+    section[data-testid="stMain"]:has(.ov-admin-summary) [data-testid="stExpander"] summary * {color:#fff!important;-webkit-text-fill-color:#fff!important;}
+    section[data-testid="stMain"]:has(.ov-admin-summary) [data-testid="stExpanderDetails"] {padding:.85rem 1rem!important;}
+    section[data-testid="stMain"]:has(.ov-admin-summary) :is([data-testid="stButton"],[data-testid="stDownloadButton"],[data-testid="stFormSubmitButton"]) button:not(:disabled) {background:#174b85!important;color:#fff!important;-webkit-text-fill-color:#fff!important;border:1px solid #174b85!important;opacity:1!important;}
+    section[data-testid="stMain"]:has(.ov-admin-summary) :is([data-testid="stButton"],[data-testid="stDownloadButton"],[data-testid="stFormSubmitButton"]) button:not(:disabled) * {color:#fff!important;-webkit-text-fill-color:#fff!important;}
+    section[data-testid="stMain"]:has(.ov-admin-summary) :is([data-testid="stButton"],[data-testid="stDownloadButton"],[data-testid="stFormSubmitButton"]) button:disabled {background:#e2e8f0!important;color:#475569!important;border:1px solid #94a3b8!important;opacity:1!important;}
+    section[data-testid="stMain"]:has(.ov-admin-summary) button:disabled * {color:#475569!important;-webkit-text-fill-color:#475569!important;}
+    section[data-testid="stMain"]:has(.ov-admin-summary) [data-testid="stSlider"] [role="slider"] {background:#0f766e!important;}
+    .ov-admin-summary {display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin:0 0 6px;}
+    .ov-admin-tile {background:#17385d;border-top:3px solid #28c3c6;border-radius:12px;padding:14px 16px;min-width:0;}
+    .ov-admin-tile * {color:#fff!important;-webkit-text-fill-color:#fff!important;}
+    .ov-admin-tile small {display:block;font-size:.76rem;font-weight:600;}
+    .ov-admin-tile strong {display:block;font-size:1.35rem;margin-top:5px;overflow-wrap:anywhere;}
+    .ov-admin-heading {background:#e7eff9;border-left:4px solid #2563eb;border-radius:8px;padding:10px 14px;margin:8px 0 2px;font-size:1.08rem;font-weight:750;color:#17385d!important;}
+    .ov-admin-heading.ov-reset {background:#fff3df;border-left-color:#b45309;color:#78350f!important;}
+    </style>""", unsafe_allow_html=True)
 
-    st.subheader("Application Controls")
+    def _admin_heading(label, reset=False):
+        cls = "ov-admin-heading ov-reset" if reset else "ov-admin-heading"
+        st.markdown(f'<div class="{cls}">{_html_escape(label)}</div>', unsafe_allow_html=True)
+
+    def _admin_tiles(items):
+        tiles = ''.join(f'<div class="ov-admin-tile"><small>{_html_escape(str(label))}</small><strong>{_html_escape(str(value))}</strong></div>' for label, value in items)
+        st.markdown(f'<div class="ov-admin-summary">{tiles}</div>', unsafe_allow_html=True)
+
+    _admin_tiles([
+        ("Active depot", st.session_state["current_depot"]),
+        ("Grid capacity", f"{float(st.session_state['grid_limit']):.1f} kW"),
+        ("Warning threshold", f"{float(st.session_state['warn_threshold']):.1f} kW"),
+        ("Default forecast", f"{int(st.session_state.get('forecast_horizon', 24))} hours"),
+    ])
+    with st.expander("Currently applied settings"):
+        st.write("Organisation:", st.session_state.get("org_name", "Optivolt Solutions Limited"))
+        st.write("Display:", f"{st.session_state.get('preferred_chart_height', 450)} px · {st.session_state.get('display_density', 'Compact')} · {st.session_state.get('display_theme', 'Optivolt Blue / Teal')}")
+        st.write("Minimum upload history:", f"{st.session_state.get('min_upload_history_days', 28)} days")
+        st.write("Retraining defaults:", f"{st.session_state.get('retrain_epochs', LSTM_EPOCHS)} epochs / batch {st.session_state.get('retrain_batch_size', LSTM_BATCH_SIZE)}")
+        st.write("Settings audit entries:", len(st.session_state.get("admin_change_log", [])))
+    _admin_heading("Application Controls")
 
     # Organisation
     with st.expander("Organisation Settings", expanded=True):
@@ -9513,7 +9560,7 @@ elif nav_selection == "⚙️ Settings / Admin":
                 key="admin_portal_title",
             )
 
-        if st.button("Apply organisation settings", key="apply_org_settings"):
+        if st.button("Apply organisation settings", key="apply_org_settings", type="primary"):
             new_org_name = admin_org_name.strip() or "Optivolt Solutions Limited"
             new_portal_title = admin_portal_title.strip() or "Optivolt EV Depot Intelligence Portal"
 
@@ -9597,7 +9644,7 @@ elif nav_selection == "⚙️ Settings / Admin":
 
         if st.button(
             "Apply depot & alert settings",
-            key="apply_depot_alert_settings",
+            key="apply_depot_alert_settings", type="primary",
             disabled=not confirm_large_threshold_change,
         ):
             active_depot = st.session_state["current_depot"]
@@ -9834,8 +9881,7 @@ elif nav_selection == "⚙️ Settings / Admin":
             )
             st.rerun()
 
-    st.markdown("---")
-    st.subheader("Model and Administration Details")
+    _admin_heading("Model and Administration Details")
     with st.expander("Model training summary and performance details"):
 
         training_summary_rows = [
@@ -9868,7 +9914,7 @@ elif nav_selection == "⚙️ Settings / Admin":
     with st.expander("Full pipeline metadata (JSON)"):
         st.json(model_meta)
 
-    st.subheader("Read-Only Model Architecture")
+    _admin_heading("Read-Only Model Architecture")
     with st.expander("View model architecture and training defaults"):
         architecture_rows = [
             ("Input sequence", "96 × 1"),
@@ -9889,8 +9935,7 @@ elif nav_selection == "⚙️ Settings / Admin":
             "Editable retraining defaults above affect only future uploaded-depot retraining."
         )
 
-    st.markdown("---")
-    st.subheader("Model Management")
+    _admin_heading("Model Management")
     mm1, mm2 = st.columns(2)
     with mm1:
         if st.button("Clear forecast cache", use_container_width=True, key="clear_forecast_cache"):
@@ -9903,8 +9948,7 @@ elif nav_selection == "⚙️ Settings / Admin":
             st.session_state["active_uploaded_pipeline_depot"] = None
             st.toast("Model resources will reload on the next request.")
 
-    st.markdown("---")
-    st.subheader("Export Configuration")
+    _admin_heading("Export Configuration")
 
     admin_report_rows = [
         ("Organisation", st.session_state.get("org_name", "Optivolt Solutions Limited")),
@@ -9994,8 +10038,7 @@ elif nav_selection == "⚙️ Settings / Admin":
             key="download_admin_config_pdf",
         )
 
-    st.markdown("---")
-    st.subheader("Settings Audit Trail")
+    _admin_heading("Settings Audit Trail")
     st.caption(
         "Session-only record of changes made through Settings / Admin."
     )
@@ -10038,8 +10081,7 @@ elif nav_selection == "⚙️ Settings / Admin":
             "No Settings / Admin changes have been recorded in this session yet."
         )
 
-    st.markdown("---")
-    st.subheader("System Information")
+    _admin_heading("System Information")
     system_rows = [
         ("Application", st.session_state.get("portal_title", "Optivolt EV Depot Intelligence Portal")),
         ("Application version", "1.1"),
@@ -10050,10 +10092,10 @@ elif nav_selection == "⚙️ Settings / Admin":
         ("NumPy", np.__version__),
         ("Runtime platform", platform.system()),
     ]
-    _optivolt_styled_table(pd.DataFrame(system_rows, columns=["System Item", "Value"]))
+    with st.expander("Runtime versions and application details", expanded=False):
+        _optivolt_styled_table(pd.DataFrame(system_rows, columns=["System Item", "Value"]))
 
-    st.markdown("---")
-    st.subheader("Audit / Traceability")
+    _admin_heading("Audit / Traceability")
     uploaded_registry = st.session_state.get("uploaded_depots_registry", {})
     audit_rows = [
         ("Active depot", st.session_state["current_depot"]),
@@ -10065,10 +10107,10 @@ elif nav_selection == "⚙️ Settings / Admin":
         ("Uploaded depot records", str(len(uploaded_registry))),
         ("Data status", "Historical project dataset; not live telemetry"),
     ]
-    _optivolt_styled_table(pd.DataFrame(audit_rows, columns=["Audit Item", "Value"]))
+    with st.expander("Data provenance and model traceability", expanded=False):
+        _optivolt_styled_table(pd.DataFrame(audit_rows, columns=["Audit Item", "Value"]))
 
-    st.markdown("---")
-    st.subheader("Reset Controls")
+    _admin_heading("Reset Controls", reset=True)
     st.warning(
         "Reset controls affect the current application session. "
         "Built-in source data and model files are not deleted."
