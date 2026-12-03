@@ -1,0 +1,56 @@
+{
+  "Bexleyheath": {
+    "days": 390,
+    "train_cut": 273,
+    "val_cut": 331,
+    "training_only_p95": 12.745601654052734
+  },
+  "Camden": {
+    "days": 390,
+    "train_cut": 273,
+    "val_cut": 331,
+    "training_only_p95": 18.024999618530273
+  },
+  "Dartford": {
+    "days": 390,
+    "train_cut": 273,
+    "val_cut": 331,
+    "training_only_p95": 32.510902404785156
+  },
+  "Islington": {
+    "days": 390,
+    "train_cut": 273,
+    "val_cut": 331,
+    "training_only_p95": 10.681804656982422
+  },
+  "Mount Pleasant": {
+    "days": 390,
+    "train_cut": 273,
+    "val_cut": 331,
+    "training_only_p95": 176.6488037109375
+  },
+  "Orpington": {
+    "days": 390,
+    "train_cut": 273,
+    "val_cut": 331,
+    "training_only_p95": 10.569999694824219
+  },
+  "Premier Park": {
+    "days": 390,
+    "train_cut": 273,
+    "val_cut": 331,
+    "training_only_p95": 43.35770797729492
+  },
+  "Victoria": {
+    "days": 390,
+    "train_cut": 273,
+    "val_cut": 331,
+    "training_only_p95": 27.85602378845215
+  },
+  "Whitechapel": {
+    "days": 390,
+    "train_cut": 273,
+    "val_cut": 331,
+    "training_only_p95": 42.64940643310547
+  }
+}

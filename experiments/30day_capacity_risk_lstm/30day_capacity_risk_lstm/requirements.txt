@@ -1,0 +1,5 @@
+numpy
+pandas
+keras>=3
+torch
+matplotlib

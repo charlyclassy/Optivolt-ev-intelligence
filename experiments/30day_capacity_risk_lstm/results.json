@@ -1,0 +1,77 @@
+{
+  "model": "Shared nine-depot 90-day DAILY-resolution LSTM with recent signals, four forecast blocks",
+  "history_days": 90,
+  "forecast_days": 30,
+  "threshold_kw": 17.0,
+  "feature_normalization": "Training only",
+  "train_windows": 1386,
+  "validation_windows": 261,
+  "test_overlapping_origins": 270,
+  "cutoff_from_validation_only": 0.825,
+  "validation": {
+    "TP": 800,
+    "FP": 12,
+    "FN": 64,
+    "TN": 168,
+    "recall": 0.9259,
+    "precision": 0.9852,
+    "balanced_accuracy": 0.9296,
+    "f1": 0.9547
+  },
+  "primary_first_heldout_month_per_depot": {
+    "lstm": {
+      "TP": 27,
+      "FP": 1,
+      "FN": 3,
+      "TN": 5,
+      "recall": 0.9,
+      "precision": 0.9643,
+      "balanced_accuracy": 0.8667,
+      "f1": 0.931
+    },
+    "previous_week_rule": {
+      "TP": 30,
+      "FP": 2,
+      "FN": 0,
+      "TN": 4,
+      "recall": 1.0,
+      "precision": 0.9375,
+      "balanced_accuracy": 0.8333,
+      "f1": 0.9677
+    },
+    "always_warn": {
+      "TP": 30,
+      "FP": 6,
+      "FN": 0,
+      "TN": 0,
+      "recall": 1.0,
+      "precision": 0.8333,
+      "balanced_accuracy": 0.5,
+      "f1": 0.9091
+    }
+  },
+  "secondary_overlapping_test_origins": {
+    "lstm": {
+      "TP": 833,
+      "FP": 7,
+      "FN": 121,
+      "TN": 119,
+      "recall": 0.8732,
+      "precision": 0.9917,
+      "balanced_accuracy": 0.9088,
+      "f1": 0.9287
+    },
+    "previous_week_rule": {
+      "TP": 909,
+      "FP": 19,
+      "FN": 45,
+      "TN": 107,
+      "recall": 0.9528,
+      "precision": 0.9795,
+      "balanced_accuracy": 0.901,
+      "f1": 0.966
+    }
+  },
+  "caveat": "Exploratory, previously examined test periods; 36 forecast block outcomes mostly positive and not independent; common illustrative threshold, not true depot limits. Model predicts weekly exceedance risk not 15-min forecast.",
+  "training_epochs": 21
+}

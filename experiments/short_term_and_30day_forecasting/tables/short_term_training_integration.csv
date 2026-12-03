@@ -1,0 +1,5 @@
+dataset,examples
+real training,26112
+synthetic training,34944
+real validation,5616
+real test,5616

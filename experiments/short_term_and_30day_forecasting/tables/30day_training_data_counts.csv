@@ -1,0 +1,10 @@
+Depot,Rows_In_Complete_Historical_Block,Real_Training_Days,Real_Training_Rows_15min,Real_Training_Windows,Synthetic_Training_Days,Synthetic_Training_Windows,Combined_Windows_Before_Sampling,Windows_Actually_Fitted,Real_Validation_Windows,Real_Test_Windows
+Bexleyheath,37440,273,26208,184,365,276,460,460,58,59
+Camden,37440,273,26208,184,365,276,460,460,58,59
+Dartford,37440,273,26208,184,365,276,460,460,58,59
+Islington,37440,273,26208,184,365,276,460,460,58,59
+Mount Pleasant,37440,273,26208,184,365,276,460,460,58,59
+Orpington,37440,273,26208,184,365,276,460,460,58,59
+Premier Park,37440,273,26208,184,0,0,184,184,58,59
+Victoria,37440,273,26208,184,0,0,184,184,58,59
+Whitechapel,37440,273,26208,184,0,0,184,184,58,59
