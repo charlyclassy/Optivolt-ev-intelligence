@@ -1,5 +1,0 @@
-﻿Model,MAE (kW),RMSE (kW),R²,F1-score (%),Balanced accuracy (%),Breach recall (%),False alarm ratio (%),Peak-demand MAE (kW),Training time (seconds)
-Previous-day same-time,3.047,5.305,-0.173,22.941,59.931,22.159,76.22,11.435,0.0
-Random Forest,0.66,1.406,0.918,70.903,79.957,60.227,13.821,2.527,5.734
-XGBoost,0.617,1.368,0.922,68.896,79.078,58.523,16.26,2.587,0.906
-LSTM,0.562,1.352,0.924,73.418,82.734,65.909,17.143,2.166,661.11

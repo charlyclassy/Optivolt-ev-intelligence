@@ -1,5 +1,0 @@
-﻿Model,Tolerance_kW,Evaluated_Intervals,Accurate_Intervals,Outside_Tolerance_Intervals,Within_Tolerance_Pct,MAE_kW
-Previous-day same-time,1.0,5616,2623,2993,46.706,3.047
-Random Forest,1.0,5616,4542,1074,80.876,0.66
-XGBoost,1.0,5616,4658,958,82.942,0.617
-LSTM,1.0,5616,4789,827,85.274,0.562

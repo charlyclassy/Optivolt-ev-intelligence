@@ -1,4 +1,0 @@
-﻿Partition,15-minute readings,Start,End exclusive
-Training,26208,2021-07-01 00:00,2022-03-31 00:00
-Validation,5616,2022-03-31 00:00,2022-05-28 12:00
-Held-out test,5616,2022-05-28 12:00,2022-07-26 00:00

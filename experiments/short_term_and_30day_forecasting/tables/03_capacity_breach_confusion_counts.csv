@@ -1,5 +1,0 @@
-﻿Model,TN,FP,FN,TP,ActualPeakIntervals,PredictedAlerts
-Previous-day same-time,5315,125,137,39,176,164
-Random Forest,5423,17,70,106,176,123
-XGBoost,5420,20,73,103,176,123
-LSTM,5416,24,60,116,176,140
