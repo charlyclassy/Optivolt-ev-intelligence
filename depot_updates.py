@@ -1008,44 +1008,69 @@ def render_upload(default_mode=None, embedded=False, selected=None):
                     st.caption('Technical compatibility is not model approval. Evaluate accuracy against a previous-day baseline and assess multi-day forecasting separately before activation.')
                 st.markdown('#### Step 4 — Train a new model using the uploaded observations')
                 st.caption('Choose this option to train a separate model from the uploaded/merged data. Your active model stays unchanged until you explicitly activate the new version.')
-                minimum_rows = st.slider('Minimum eligible training observations', min_value=1000, max_value=200000,
-                                         value=1000, step=1000, key='optivolt_minimum_training_rows',
-                                         help='Applies to eligible training targets after the 70/15/15 split and 96-reading windows.')
-                readiness=training_readiness(merged, minimum_rows)
-                st.markdown('**Training dataset eligibility**')
-                with st.container(key='ov_training_readiness_metrics'):
-                    r1,r2,r3,r4=st.columns(4)
-                    r1.metric('Valid 15-minute rows',f"{readiness['valid_rows']:,}")
-                    r2.metric('Eligible training rows',f"{readiness['train_rows']:,} / {minimum_rows:,}")
-                    r3.metric('Validation targets',f"{readiness['validation_rows']:,}")
-                    r4.metric('Held-out test targets',f"{readiness['test_rows']:,}")
-                st.progress(min(readiness['train_rows']/minimum_rows,1.0),
-                            text=f"Training observations: {readiness['train_rows']:,} of {minimum_rows:,} minimum")
-                st.caption('Chronological split: 70% training, 15% validation, 15% held-out test. '
-                           'The 96-reading LSTM input windows remain unchanged. '
-                           f'At least {minimum_rows:,} eligible training targets are required. '
-                           'Uploading data never retrains the saved model.')
-                if readiness['ready']:
-                    st.success('PASS — Enough eligible training observations to train a new LSTM.')
-                else:
-                    st.warning(f"NOT READY — {max(0,minimum_rows-readiness['train_rows']):,} more eligible training observations needed. "
-                               'Upload additional continuous 15-minute readings. Validation and test each require at least 96 targets.')
-                    if readiness['detail']: st.caption(readiness['detail'])
-                epochs=st.number_input('Maximum training epochs',min_value=1,max_value=60,value=8,step=1)
-                confirm=st.checkbox('I want to train a new model and preserve all existing versions')
-                if st.button('Train new LSTM model',disabled=(not confirm or not readiness['ready']),type='primary'):
-                    if not readiness['ready']:
-                        st.error(f'At least {minimum_rows:,} eligible training observations are required.')
-                    else:
-                        status=st.empty()
-                        bar=st.progress(0,text='Stage 1/6 · Preparing training data')
-                        with st.spinner('Training and evaluating the new LSTM'):
-                            result=train_candidate(name,merged,capacity,int(epochs),bar,status=status,minimum_training_rows=minimum_rows)
+                training_model = st.radio(
+                    'Select forecasting model to train',
+                    ['LSTM 1 — Short-term forecasting', 'LSTM 2 — Long-term forecasting', 'Train both models'],
+                    key=f'training_model_family_{_slug(name)}',
+                    help='LSTM 1 predicts the next 15-minute reading. LSTM 2 uses a separate direct 30-day architecture.')
+                short_training_selected = not training_model.startswith('LSTM 2')
+                long_training_selected = not training_model.startswith('LSTM 1')
+                if long_training_selected:
+                    import long_term_lstm as lt
+                    _, dates, _, _, counts = lt.prepare(_regular(merged))
+                    st.caption(f'LSTM 2: {len(dates)} consecutive complete days · training / validation / test windows: {counts[0]} / {counts[1]} / {counts[2]}. Each partition needs at least 10 windows; approximately 260 continuous days are required.')
+                    long_ready = min(counts) >= 10
+                    if not long_ready: st.warning('Upload more consecutive complete days to train LSTM 2 without overlapping target partitions.')
+                    long_epochs = st.number_input('LSTM 2 maximum epochs',1,60,8,key='long_epochs_'+_slug(name))
+                    long_confirm = st.checkbox('Train and preserve existing LSTM 2 versions',key='long_confirm_'+_slug(name))
+                    if not short_training_selected and st.button('Train LSTM 2',disabled=not(long_ready and long_confirm),type='primary'):
+                        result=lt.train(name,_regular(merged),capacity,int(long_epochs),st.progress(0.))
                         save_data(name,merged,capacity)
-                        st.session_state[f'candidate_{_slug(name)}']=result
-                        st.success(f"New model {result['version'].upper()} saved successfully. It is NOT active yet.")
+                        st.success('LSTM 2 '+result['version']+' saved. Activate below.')
+                if short_training_selected:
+                    st.caption('Short-term LSTM · 96 historical readings · next 15-minute target · chronological 70/15/15 split.')
+                if short_training_selected:
+                    minimum_rows = st.slider('Minimum eligible training observations', min_value=1000, max_value=200000,
+                                             value=1000, step=1000, key='optivolt_minimum_training_rows',
+                                             help='Applies to eligible training targets after the 70/15/15 split and 96-reading windows.')
+                    readiness=training_readiness(merged, minimum_rows)
+                    st.markdown('**Training dataset eligibility**')
+                    with st.container(key='ov_training_readiness_metrics'):
+                        r1,r2,r3,r4=st.columns(4)
+                        r1.metric('Valid 15-minute rows',f"{readiness['valid_rows']:,}")
+                        r2.metric('Eligible training rows',f"{readiness['train_rows']:,} / {minimum_rows:,}")
+                        r3.metric('Validation targets',f"{readiness['validation_rows']:,}")
+                        r4.metric('Held-out test targets',f"{readiness['test_rows']:,}")
+                    st.progress(min(readiness['train_rows']/minimum_rows,1.0),
+                                text=f"Training observations: {readiness['train_rows']:,} of {minimum_rows:,} minimum")
+                    st.caption('Chronological split: 70% training, 15% validation, 15% held-out test. '
+                               'The 96-reading LSTM input windows remain unchanged. '
+                               f'At least {minimum_rows:,} eligible training targets are required. '
+                               'Uploading data never retrains the saved model.')
+                    if readiness['ready']:
+                        st.success('PASS — Enough eligible training observations to train a new LSTM.')
+                    else:
+                        st.warning(f"NOT READY — {max(0,minimum_rows-readiness['train_rows']):,} more eligible training observations needed. "
+                                   'Upload additional continuous 15-minute readings. Validation and test each require at least 96 targets.')
+                        if readiness['detail']: st.caption(readiness['detail'])
+                    epochs=st.number_input('Maximum training epochs',min_value=1,max_value=60,value=8,step=1)
+                    confirm=st.checkbox('I want to train a new model and preserve all existing versions')
+                    if st.button('Train both models' if long_training_selected else 'Train new LSTM model',disabled=(not confirm or not readiness['ready'] or (long_training_selected and not (long_ready and long_confirm))),type='primary'):
+                        if not readiness['ready']:
+                            st.error(f'At least {minimum_rows:,} eligible training observations are required.')
+                        else:
+                            status=st.empty()
+                            bar=st.progress(0,text='Stage 1/6 · Preparing training data')
+                            with st.spinner('Training and evaluating the new LSTM'):
+                                result=train_candidate(name,merged,capacity,int(epochs),bar,status=status,minimum_training_rows=minimum_rows)
+                            save_data(name,merged,capacity)
+                            st.session_state[f'candidate_{_slug(name)}']=result
+                            st.success(f"New model {result['version'].upper()} saved successfully. It is NOT active yet.")
+                            if long_training_selected:
+                                lt.train(name,_regular(merged),capacity,int(long_epochs),st.progress(0.))
+                                st.success('LSTM 2 candidate saved. Activate below.')
                 new_model=st.session_state.get(f'candidate_{_slug(name)}')
-                if new_model:
+                if new_model and short_training_selected:
                     st.markdown(f"#### New model {new_model['version'].upper()} — held-out evaluation")
                     rows=[]
                     if new_model.get('previous_active_metrics'):
@@ -1102,6 +1127,9 @@ def render_upload(default_mode=None, embedded=False, selected=None):
                                    mime='application/zip',key=f'download_backup_{_slug(name)}')
         else:
             st.info('New depot has no saved model yet. Upload data and train a new model before activation.')
+
+    import long_term_lstm as lt
+    lt.render_versions(name)
 
 @st.cache_resource(show_spinner=False,max_entries=16)
 def _cached_active_model(name, revision):
@@ -1307,16 +1335,17 @@ def render_fast_forecast(name):
                     data_ready = True
         except (ValueError, OSError, KeyError, TypeError):
             pass
-        ready = data_ready and model_ready
-        status = 'Short-term prerequisites available' if ready else 'Model or data preparation required'
+        import long_term_lstm as lt
+        ready = data_ready and (model_ready or lt.model_available(name))
+        status = 'Forecasting prerequisites available' if ready else 'Model or data preparation required'
         detail = ('Choose a forecast horizon below. Additional history may be required for extended forecasts.' if ready else
                   'Open Depot Setup, choose Add / Update Depot Data & Model, select this depot and activate an existing saved model. Train a candidate only if none is available.' if not model_ready else
                   'Upload or correct historical observations in Depot Setup before forecasting.')
         rows = [('Historical readings', f'{count:,} regularised readings'),
                 ('Short-term input check', 'Passed' if data_ready else 'Needs attention'),
-                ('Saved LSTM 1 and scaler', 'Available' if model_ready else 'Not available')]
+                ('Saved LSTM 1 and scaler', 'Available' if model_ready else 'Not available'), ('Saved LSTM 2', 'Available' if lt.model_available(name) else 'Not available')]
         cells = ''.join('<div class="tile"><small>'+html.escape(k)+'</small><strong>'+html.escape(val)+'</strong></div>' for k,val in rows)
-        readiness_frame('<!doctype html><html><head><style>body{margin:0;font:15px/1.4 Arial,sans-serif;color:white}.panel{background:#102b4d;border-radius:15px;padding:18px;box-sizing:border-box}h2{color:#91e5dd;margin:0 0 5px;font-size:21px}.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:12px 0}.tile{background:#214465;padding:12px;border-radius:9px}small,strong{display:block}small{color:#bdebe8}strong{margin-top:5px}p{margin:8px 0 0;color:#e5efff}</style></head><body><div class="panel"><h2>Depot Model Readiness</h2>'+html.escape(str(name))+' · '+html.escape(status)+'<div class="tiles">'+cells+'</div><p>'+html.escape(detail)+'</p></div></body></html>', height=245, scrolling=True)
+        readiness_frame('<!doctype html><html><head><style>body{margin:0;font:15px/1.4 Arial,sans-serif;color:white}.panel{background:#102b4d;border-radius:15px;padding:18px;box-sizing:border-box}h2{color:#91e5dd;margin:0 0 5px;font-size:21px}.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:12px 0}.tile{background:#214465;padding:12px;border-radius:9px}small,strong{display:block}small{color:#bdebe8}strong{margin-top:5px}p{margin:8px 0 0;color:#e5efff}</style></head><body><div class="panel"><h2>Depot Model Readiness</h2>'+html.escape(str(name))+' · '+html.escape(status)+'<div class="tiles">'+cells+'</div><p>'+html.escape(detail)+'</p></div></body></html>', height=340, scrolling=True)
         if not ready:
             if st.button('Go to Depot Setup', type='primary', use_container_width=True, key=f'readiness_setup_{_slug(name)}'):
                 destination = st.session_state.get('_optivolt_pages_by_section', {}).get('🏢 Depots Setup')
@@ -1343,43 +1372,37 @@ def render_fast_forecast(name):
         if st.session_state.get(horizon_key) == 720:
             st.session_state[purpose_key] = 'Forecast after latest observations'
         st.session_state[forecast_run_key] = False
+        st.session_state.pop(f'{forecast_run_key}_result', None)
 
     def _on_purpose_change():
         st.session_state[forecast_run_key] = False
+        st.session_state.pop(f'{forecast_run_key}_result', None)
 
     with st.container(border=True):
-        mode = st.radio(
-            'Forecast purpose',
-            ['Future demand prediction', 'Forecast after latest observations'],
-            key=purpose_key,
-            horizontal=True,
-            on_change=_on_purpose_change,
-            help='A future-date forecast uses historical demand as its input pattern, not measurements from the chosen future date.',
-        )
-        a, b = st.columns(2)
-        with a:
-            hours = st.selectbox('Forecast horizon', [2, 4, 6, 12, 24, 48, 72, 168, 336, 720],
-                                 index=4, format_func=lambda h: f'{h // 24} days' if h >= 168 else f'{h} hours',
-                                 key=horizon_key, on_change=_on_horizon_change)
-        with b:
-            capacity = st.number_input('Grid capacity (kW)', min_value=.1,
-                                       value=float(v.get('capacity_kw', BUILTIN.get(name, 17.))),
-                                       step=1., key=f'fast_grid_{_slug(name)}')
-
         import long_term_lstm
         long_term_ready = long_term_lstm.model_available(name)
-        # Select the real inference path; do not imply that a future-date
-        # scenario is handled by the direct 30-day model.
+        short_ready = all(p.is_file() for p in active_paths(name))
+        choices = ['Automatic selection', 'LSTM 1 / hybrid', 'LSTM 2 — Long-term forecast']
+        model_key = f'forecast_model_choice_{_slug(name)}'
+        selected_model = st.selectbox('Forecasting model', choices, key=model_key,
+            index=2 if long_term_ready and not short_ready else 0,
+            on_change=_on_purpose_change)
+        direct = selected_model == choices[2] or (selected_model == choices[0] and long_term_ready and not short_ready)
+        if direct:
+            hours = 720
+            mode = 'Forecast after latest observations'
+            st.caption('LSTM 2: 30 days, starting immediately after the latest observed reading.')
+        else:
+            mode = st.radio('Forecast purpose', ['Future demand prediction', 'Forecast after latest observations'], key=purpose_key, horizontal=True, on_change=_on_purpose_change)
+            hours = st.selectbox('Forecast horizon', [2, 4, 6, 12, 24, 48, 72, 168, 336, 720], index=4, format_func=lambda h: f'{h // 24} days' if h >= 168 else f'{h} hours', key=horizon_key, on_change=_on_horizon_change)
+        capacity = st.number_input('Grid capacity (kW)', min_value=.1, value=float(v.get('capacity_kw', BUILTIN.get(name, 17.))), step=1., key=f'fast_grid_{_slug(name)}')
         scenario_selected = mode.startswith('Future demand prediction')
-        if hours == 720 and long_term_ready and not scenario_selected:
+        if direct or (selected_model == choices[0] and hours == 720 and long_term_ready and not scenario_selected):
             method = 'Dedicated 30-day LSTM (trained)'
             model_title = 'LSTM 2 — Long-term forecast'
-        elif hours > 72:
-            method = 'Existing LSTM + historical profile'
-            model_title = 'Hybrid Demand Forecast'
         else:
             method = 'Existing LSTM + historical profile'
-            model_title = 'LSTM 1 — Short-term forecast'
+            model_title = 'Hybrid Demand Forecast' if hours > 72 else 'LSTM 1 — Short-term forecast'
 
         if method.startswith('Dedicated'):
             explanation = 'The saved LSTM 2 generates a direct 30-day forecast from the latest observed demand.'
@@ -1389,7 +1412,7 @@ def render_fast_forecast(name):
             explanation = 'LSTM 1 uses historical-pattern input for the selected future start date.'
         else:
             explanation = 'LSTM 1 generates a short-term recursive forecast from the latest observed demand.'
-        if hours == 720 and not long_term_ready:
+        if hours == 720 and not long_term_ready and not direct:
             explanation += ' LSTM 2 is unavailable for this depot; the hybrid method is used instead.'
         elif hours == 720 and scenario_selected:
             explanation += ' To use LSTM 2, select Forecast from latest recorded demand.'
@@ -1402,7 +1425,7 @@ def render_fast_forecast(name):
             '.label{color:#8ce2d8;font-size:13px;font-weight:bold;margin:5px 0}'
             'p{margin:0;color:#d3e2f4}</style></head><body><div class="method">'
             '<strong>Selected method: ' + html.escape(model_title) + '</strong>'
-            '<div class="label">Automatic model selection</div><p>'
+            '<div class="label">Forecasting method</div><p>'
             + html.escape(explanation) + '</p></div></body></html>',
             height=150, scrolling=True,
         )
@@ -1417,9 +1440,19 @@ def render_fast_forecast(name):
     _long = method.startswith('Dedicated')
     _idx = int(_long)
     _base, _risk = (_records[_idx][1], _records[_idx][2]) if len(_records) > _idx else ({}, {})
-    _matching = data_path(name) == _builtin_file(name) and (_long or v.get('active', 'original') == 'original')
+    _version = v.get('active_long' if _long else 'active', 'original')
+    _matching = name in BUILTIN and data_path(name) == _builtin_file(name) and _version == 'original'
+    _saved = None
+    if _version != 'original' and re.fullmatch(r'v[0-9]+', str(_version)):
+        try:
+            _folder = depot_dir(name) / ('long_versions' if _long else 'versions') / _version
+            _meta = json.loads((_folder / 'metadata.json').read_text(encoding='utf-8'))
+            if _meta.get('depot') == name and _meta.get('version') == _version and (_folder / 'model.keras').is_file() and (_long or (_folder / 'scalers.npz').is_file()):
+                _saved = _meta
+        except (OSError, ValueError, TypeError):
+            pass
     render_reliability(_long, _base if _matching else {}, _risk if _matching else {},
-                       scenario_selected or (hours > 72 and not _long), hours)
+                       scenario_selected or (hours > 72 and not _long), hours, saved=_saved)
     with st.container(key="ov_forecast_methods_contrast"):
         with st.expander('Forecast methods and limitations', expanded=False):
             st.write('LSTM 1 uses recursive predictions up to 72 hours. Extended hybrid forecasts use historical profiles after that. LSTM 2 provides a direct 30-day forecast after the latest observations when available. These are different evaluation scopes, not a matched comparison.')
@@ -1470,12 +1503,12 @@ def render_fast_forecast(name):
         st.info('Forecast unavailable: ' + ' '.join(missing))
     result_key = f'{key}_result'
     settings_signature = (
-        name, int(hours), bool(scenario), str(future_date),
+        name, method, int(hours), bool(scenario), str(future_date),
         int(growth_pct) if scenario else None,
-        float(capacity), model_revision(name), dataset_revision(name),
+        float(capacity), model_revision(name), dataset_revision(name), long_term_lstm.artifact_revision(name),
     )
     with st.container(border=True):
-        st.caption('Run the selected forecast using the configured depot and saved model.')
+        st.caption(f'Generate a new {int(hours)}-hour forecast ({int(hours)*4:,} quarter-hour readings) using the selected depot and saved model.')
         clicked = st.button('Generate forecast', type='primary', use_container_width=True,
                             key=f'generate_{_slug(name)}', disabled=bool(missing))
     if missing:
@@ -1499,6 +1532,10 @@ def render_fast_forecast(name):
                 remaining = 1.5 - (time.perf_counter() - started)
                 if remaining > 0:
                     time.sleep(remaining)
+            expected = int(hours) * 4
+            idx = pd.DatetimeIndex(pd.to_datetime(pred.index))
+            if len(pred) != expected or not idx.equals(pd.date_range(idx[0], periods=expected, freq='15min')) or not np.isfinite(np.asarray(pred, dtype=float)).all():
+                raise ValueError(f'Expected {expected} consecutive 15-minute predictions for {hours} hours; received {len(pred)}. No forecast saved.')
             st.session_state[result_key] = (settings_signature, hist, pred)
         except Exception as exc:
             st.session_state.pop(result_key, None)
@@ -1507,8 +1544,15 @@ def render_fast_forecast(name):
 
     saved = st.session_state.get(result_key)
     if saved is None or saved[0] != settings_signature:
+        st.session_state.pop(result_key, None)
+        st.info(f'Generate forecast to calculate results for the selected {int(hours)}-hour window. Previously saved forecasts are not displayed here.')
         return
     _, hist, pred = saved
+    if len(pred) != int(hours)*4:
+        st.session_state.pop(result_key, None)
+        st.error('Saved result does not match the selected horizon. Generate forecast again.')
+        return
+    st.caption(f'Calculated forecast: {int(hours)} hours · {len(pred):,} readings · {pred.index[0]:%d %b %Y %H:%M} to {(pred.index[-1]+pd.Timedelta(minutes=15)):%d %b %Y %H:%M} (end exclusive).')
     if scenario:
         seed = hist
     try:
@@ -1541,6 +1585,8 @@ def render_fast_forecast(name):
                 'LSTM 2 · 30-day forecast' if method.startswith('Dedicated')
                 else ('LSTM 1 · hybrid forecast' if hours > 72
                       else 'LSTM 1 · short-term forecast'),
+                model_version=(long_term_lstm.active_version(name) if method.startswith('Dedicated') else registry().get(name, {}).get('active', 'original')),
+                model_revision=(long_term_lstm.artifact_revision(name) if method.startswith('Dedicated') else model_revision(name)), dataset_revision=dataset_revision(name),
             )
             _saved_again = forecast_results_store.load(name)
             if _saved_again is None or forecast_results_store.forecast_reference(_saved_again) != forecast_results_store.forecast_reference(_saved_payload):
@@ -1625,6 +1671,38 @@ def render_fast_forecast(name):
         )
         st.plotly_chart(fig, use_container_width=True)
         st.caption('Original 15-minute model predictions, joined by straight lines. No artificial demand spikes or smoothing added.')
+        # Peak utilisation of the exact forecast shown above (no scenario uplift).
+        st.markdown('#### Grid Capacity Utilisation')
+        if np.isfinite(peak) and np.isfinite(capacity) and capacity > 0:
+            _util = 100.0 * peak / capacity
+            _warning_pct = 80.0  # Same warning threshold as the forecast chart above.
+            _axis_max = max(125.0, _util * 1.15)
+            _util_fig = go.Figure()
+            for _lo, _hi, _fill in [(0, _warning_pct, 'rgba(15,159,143,0.08)'),
+                                    (_warning_pct, 100, 'rgba(245,158,11,0.13)'),
+                                    (100, _axis_max, 'rgba(220,38,38,0.08)')]:
+                _util_fig.add_vrect(x0=_lo, x1=_hi, fillcolor=_fill, line_width=0, layer='below')
+            _util_fig.add_trace(go.Bar(x=[_util], y=['Predicted peak demand'], orientation='h',
+                marker_color='#2563EB', width=0.38, text=[f'{peak:.2f} kW · {_util:.1f}%'],
+                textposition='outside', textfont=dict(color='#17365D', size=15), cliponaxis=False,
+                customdata=[[peak]], hovertemplate='Predicted peak: %{customdata[0]:.2f} kW<br>Capacity used: %{x:.1f}%<extra></extra>', showlegend=False))
+            _util_fig.add_vline(x=_warning_pct, line_dash='dash', line_color='#D97706', line_width=2,
+                annotation_text='Warning (80%)', annotation_position='top left')
+            _util_fig.add_vline(x=100, line_dash='dash', line_color='#DC2626', line_width=2,
+                annotation_text='Grid capacity (100%)', annotation_position='top right')
+            _util_fig.update_layout(template='plotly_white', height=255,
+                paper_bgcolor='#F4F8FC', plot_bgcolor='#F4F8FC', font=dict(color='#17365D', size=14),
+                margin=dict(l=20, r=125, t=50, b=55),
+                xaxis=dict(title='Grid capacity used (%)', range=[0, _axis_max], ticksuffix='%', zeroline=False, gridcolor='#E2E8F0'),
+                yaxis=dict(showgrid=False, automargin=True))
+            st.plotly_chart(_util_fig, use_container_width=True, key=f'prediction_utilisation_{_slug(name)}')
+            _headroom = capacity - peak
+            st.caption(f'Predicted peak uses {_util:.1f}% of the {capacity:.2f} kW grid capacity. ' +
+                       (f'Predicted capacity shortfall: {-_headroom:.2f} kW.' if _headroom < 0 else f'Remaining peak headroom: {_headroom:.2f} kW.') +
+                       ' This is peak utilisation, not average utilisation or measured demand.')
+        else:
+            st.info('Grid capacity utilisation is unavailable for this forecast.')
+
         with st.expander('Compare with recent observed demand'):
             _recent = _regular(observations(name)).tail(96*7)
             if len(_recent):

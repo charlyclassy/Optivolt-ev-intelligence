@@ -3766,37 +3766,115 @@ if (st.session_state.get("_optivolt_requested_section") == "📜 Archive History
         st.warning("Selected depot is unavailable. Review Depot Setup.")
         st.stop()
     try:
-        _archive_active = _archive_dep.registry().get(_archive_target, {}).get("active")
-        _archive_versions = _archive_dep.available_versions(_archive_target)
-        if not _archive_versions:
-            st.info("No saved evaluation is available for this depot. Train and evaluate a model in Depot Setup.")
+        import long_term_lstm as _archive_long
+        # Archive evidence is independent of inference artifact availability.
+        _archive_root = _archive_dep.depot_dir(_archive_target)
+        _archive_records = {"LSTM 1": {}, "LSTM 2": {}}
+        _archive_issues = []
+        for _family_name, _folder_name in (("LSTM 1", "versions"), ("LSTM 2", "long_versions")):
+            for _path in sorted((_archive_root / _folder_name).glob("v*/metadata.json")):
+                try:
+                    _meta = _archive_json.loads(_path.read_text(encoding="utf-8"))
+                    if _meta.get("depot") != _archive_target or _meta.get("version") != _path.parent.name:
+                        _archive_issues.append(f"{_family_name} {_path.parent.name}: ownership or version mismatch")
+                        continue
+                    if not isinstance(_meta.get("candidate_metrics"), dict) or not _meta["candidate_metrics"]:
+                        _archive_issues.append(f"{_family_name} {_path.parent.name}: evaluation metrics missing")
+                        continue
+                    _archive_records[_family_name][_path.parent.name] = _meta
+                except (OSError, ValueError, AttributeError):
+                    _archive_issues.append(f"{_family_name} {_path.parent.name}: unreadable metadata")
+        _archive_families = [k for k,v in _archive_records.items() if v]
+        st.caption("Archive reader: dual-model evaluation metadata")
+        if not _archive_families:
+            st.warning("No saved evaluation metadata was found for this depot in the current organisation storage. A model may have been trained previously but its files may no longer be present.")
+            with st.expander("Archive storage diagnostics", expanded=True):
+                for _label, _sub in (("LSTM 1", "versions"), ("LSTM 2", "long_versions")):
+                    _dirs = [p for p in (_archive_root / _sub).glob("v*") if p.is_dir()]
+                    st.write(f"{_label}: {len(_dirs)} version folders; {sum((p / 'metadata.json').is_file() for p in _dirs)} metadata files")
+                st.write("Registered LSTM 1 version: " + str(_archive_dep.registry().get(_archive_target, {}).get("active", "Not recorded")))
+                st.write("Registered LSTM 2 version: " + str(_archive_long.active_version(_archive_target)))
+                for _issue in _archive_issues: st.write(_issue)
+            st.info("Check Depot Setup and restore a saved model/data backup if files were lost. Retrain only if evaluation evidence cannot be recovered.")
             st.stop()
-        _archive_version = st.selectbox("Saved evaluation version", _archive_versions,
-            index=_archive_versions.index(_archive_active) if _archive_active in _archive_versions else 0,
-            key=f"registered_archive_version_{_archive_target}")
-        _archive_path = _archive_dep.depot_dir(_archive_target) / "versions" / _archive_version / "metadata.json"
-        if not _archive_path.is_file():
-            st.info("No saved evaluation metadata is available for this version.")
-            st.stop()
-        _archive_meta = _archive_json.loads(_archive_path.read_text(encoding="utf-8"))
-        if _archive_meta.get("depot") != _archive_target or not _archive_meta.get("candidate_metrics"):
-            st.warning("Verified evaluation results are unavailable for this depot and version.")
-            st.stop()
-        st.metric("Held-out observations", f"{int(_archive_meta.get('heldout_rows', 0)):,}")
-        st.caption(f"Model version: {_archive_version} · Historical data through: {_archive_meta.get('data_through', 'Not recorded')}")
-        st.dataframe(pd.DataFrame([_archive_meta["candidate_metrics"]]), hide_index=True, use_container_width=True)
-        st.info("This model version stores summary evaluation metrics, not individual timestamped predictions and residuals. A row-level historical archive is not available. No other depot's data is substituted.")
+        _archive_family = st.radio("Forecasting model", _archive_families, horizontal=True, key=f"archive_family_v2_{_archive_target}")
+        _archive_is_long = _archive_family == "LSTM 2"
+        _archive_active = (_archive_long.active_version(_archive_target) if _archive_is_long else _archive_dep.registry().get(_archive_target, {}).get("active"))
+        _archive_versions = sorted(_archive_records[_archive_family], key=lambda v: int(v[1:]) if v[1:].isdigit() else -1, reverse=True)
+        _archive_version = st.selectbox("Saved evaluation version", _archive_versions, index=_archive_versions.index(_archive_active) if _archive_active in _archive_versions else 0, key=f"registered_archive_v2_{_archive_target}_{_archive_family}")
+        _archive_meta = _archive_records[_archive_family][_archive_version]
+        if _archive_issues:
+            with st.expander("Other archive records requiring attention"):
+                for _issue in _archive_issues: st.write(_issue)
+        from html import escape as _ae
+        _archive_count = _archive_meta.get("test_windows" if _archive_is_long else "heldout_rows")
+        _archive_metrics = _archive_meta["candidate_metrics"]
+        _archive_base = _archive_meta.get("baseline_metrics" if _archive_is_long else "previous_day_baseline_metrics") or {}
+        _archive_basename = "30-day persistence" if _archive_is_long else "Previous-day baseline"
+        def _archive_num(value):
+            try:
+                n = float(value)
+                return n if np.isfinite(n) else None
+            except (ValueError, TypeError):
+                return None
+        def _archive_fmt(value):
+            n = _archive_num(value)
+            return f"{n:,.3f}".rstrip("0").rstrip(".") if n is not None else "N/A"
+        _archive_tiles = [("Model version", _archive_version), ("Activation status", "Registered active" if _archive_version == _archive_active else "Archived"), ("Held-out windows" if _archive_is_long else "Held-out observations", f"{int(_archive_count):,}" if _archive_count is not None else "Not recorded")]
+        _archive_cards = ''.join(f'<div class="tile"><small>{_ae(str(k))}</small><strong style="color:#ffffff!important;-webkit-text-fill-color:#ffffff!important">{_ae(str(v))}</strong></div>' for k,v in _archive_tiles)
+        _archive_rows = []
+        for _k in dict.fromkeys([*_archive_metrics, *_archive_base]):
+            _v = _archive_metrics.get(_k)
+            _bv = _archive_base.get(_k)
+            _archive_rows.append(f'<tr><td>{_ae(str(_k))}</td><td>{_archive_fmt(_v)}</td>' + (f'<td>{_archive_fmt(_bv)}</td>' if _archive_base else '') + '</tr>')
+        _archive_date = _ae(str(_archive_meta.get('last_observation' if _archive_is_long else 'data_through', 'Not recorded')))
+        _archive_improvements = []
+        for _k in ("MAE (kW)", "RMSE (kW)"):
+            _v, _bv = _archive_num(_archive_metrics.get(_k)), _archive_num(_archive_base.get(_k))
+            if _v is not None and _bv is not None and _bv > 0:
+                _change = 100 * (_bv - _v) / _bv
+                _archive_improvements.append(f"{_k.split(' ')[0]}: {abs(_change):.1f}% {'lower' if _change >= 0 else 'higher'} than baseline")
+        _archive_recall = _archive_num(_archive_metrics.get("Breach recall (%)"))
+        if _archive_recall == 0:
+            _archive_improvements.append("Breach recall: 0% — no successful breach detections recorded by this metric.")
+        _archive_summary = _ae(" · ".join(_archive_improvements))
+        _archive_head = f'<th>{_ae(_archive_basename)}</th>' if _archive_base else ''
+        st.markdown(f'''<div class="ov-archive"><style>
+        .ov-archive {{background:#102b50;border-radius:18px;padding:22px;margin:12px 0;color:#fff;font-family:Arial,sans-serif}}
+        .ov-archive * {{box-sizing:border-box;opacity:1!important;-webkit-text-fill-color:currentColor!important}}
+        .ov-archive h3 {{color:#9ce9e2!important;margin:0 0 12px;font-size:24px}}
+        .ov-archive .tiles {{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:16px 0}}
+        .ov-archive .tile {{background:#21466b;border-radius:12px;padding:16px;border-top:3px solid #35c4c7}}
+        .ov-archive small {{display:block;color:#bce5ed!important;font-size:14px}}
+        .ov-archive .tile strong {{display:block;color:#fff!important;-webkit-text-fill-color:#fff!important;font-size:23px;margin-top:8px}}
+        .ov-archive p {{color:#dce8f5!important;margin:12px 0}}
+        .ov-archive table {{width:100%;border-collapse:collapse;background:#173858;border:0!important;font-size:15px}}
+        .ov-archive th,.ov-archive td {{padding:12px!important;border:0!important;border-bottom:1px solid #365573!important;color:#fff!important;text-align:left}}
+        .ov-archive th {{background:#21466b;color:#a5e8e3!important}}
+        .ov-archive tr:nth-child(even) td {{background:#1c4062}}
+        .ov-archive td:not(:first-child) {{font-variant-numeric:tabular-nums}}
+        </style><div role="heading" aria-level="3" style="color:#9ce9e2!important;-webkit-text-fill-color:#9ce9e2!important;font-size:24px;font-weight:750;margin:0 0 12px">Archived model evaluation</div><p>{_ae(_archive_target)} · {_ae(_archive_family)}</p><div class="tiles">{_archive_cards}</div><p>Historical data through: {_archive_date}</p><div role="heading" aria-level="3" style="color:#9ce9e2!important;-webkit-text-fill-color:#9ce9e2!important;font-size:24px;font-weight:750;margin:16px 0 12px">Saved historical evaluation</div><div style="overflow-x:auto"><table><thead><tr><th>Criterion</th><th>{_ae(_archive_family)}</th>{_archive_head}</tr></thead><tbody>{''.join(_archive_rows)}</tbody></table></div><p>N/A = unavailable or undefined in saved evaluation.</p><p>{_archive_summary}</p></div>''', unsafe_allow_html=True)
+        st.caption("Saved training-time metrics only. Individual timestamped predictions and residuals are not stored by this model version. No other depot's data is substituted.")
     except Exception as _archive_exc:
         st.error(f"Archive unavailable for {_archive_target}: {_archive_exc}")
     st.stop()
 
 def _registered_card_grid(title, subtitle, tiles, performance=False):
-    _cards = "".join(f'<div style="background:#21466b;border-radius:12px;padding:16px;min-width:0"><div style="color:#a5e8e3!important;font-size:14px">{_html_escape(str(label))}</div><div style="color:#fff!important;font-size:26px;font-weight:750;margin:6px 0">{_html_escape(str(value))}</div><div style="color:#dce8f5!important;font-size:13px">{_html_escape(str(detail))}</div></div>' for label,value,detail in tiles)
-    if performance:
-        from streamlit.components.v1 import html as _registered_performance_frame
-        _registered_performance_frame(f'''<style>body{{margin:0;font-family:Arial,sans-serif}} *{{box-sizing:border-box}} .tiles{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}} @media(max-width:520px){{.tiles{{grid-template-columns:repeat(2,minmax(0,1fr))}}}}</style><div style="background:#102b50;border-radius:16px;padding:20px;color:white"><div style="color:#8ee8de;font-size:23px;font-weight:750">{_html_escape(title)}</div><div style="color:#dce8f5;margin:8px 0 16px">{_html_escape(subtitle)}</div><div class="tiles">{_cards}</div></div>''', height=(410 if len(tiles) > 4 else 300 if len(tiles) == 4 else 220), scrolling=True)
+    _columns = "repeat(auto-fit,minmax(min(100%,240px),1fr))" if title == "Capacity Outlook" else "repeat(auto-fit,minmax(190px,1fr))"
+    _cards = "".join(f'<div style="background:#21466b;border-radius:12px;padding:16px;min-width:0"><div style="color:#a5e8e3!important;-webkit-text-fill-color:#a5e8e3!important;font-size:14px">{_html_escape(str(label))}</div><div style="color:#fff!important;-webkit-text-fill-color:#fff!important;font-size:26px;font-weight:750;margin:6px 0">{_html_escape(str(value))}</div><div style="color:#dce8f5!important;-webkit-text-fill-color:#dce8f5!important;font-size:13px">{_html_escape(str(detail))}</div></div>' for label,value,detail in tiles)
+    if performance or title == "Shared Demand Prediction baseline":
+        from streamlit.components.v1 import html as _registered_frame
+        # Isolate card colours from application-wide Streamlit CSS.
+        _document = f'''<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+        * {{box-sizing:border-box}} body {{margin:0;font-family:Arial,sans-serif;background:transparent;color:#fff}} 
+        .ov-grid {{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}}
+        @media(max-width:540px) {{.ov-grid {{grid-template-columns:repeat(3,minmax(0,1fr))}}}}
+        .ov-grid > div {{overflow-wrap:anywhere}}
+        </style></head><body><div style="background:#102b50;border-radius:16px;padding:20px"><div style="color:#8ee8de!important;-webkit-text-fill-color:#8ee8de!important;font-size:23px;font-weight:750">{_html_escape(title)}</div><div style="color:#dce8f5!important;-webkit-text-fill-color:#dce8f5!important;margin:8px 0 16px">{_html_escape(subtitle)}</div><div class="ov-grid">{_cards}</div></div></body></html>'''
+        _rows = (len(tiles) + 1) // 2
+        _registered_frame(_document, height=(170 + 155 * ((len(tiles) + 2) // 3)) if performance else 300, scrolling=False)
         return
-    st.markdown(f'<div class="ov-registered-card" style="background:#102b50;border-radius:16px;padding:20px;margin:12px 0"><div style="color:#8ee8de!important;font-size:23px;font-weight:750">{_html_escape(title)}</div><div style="color:#dce8f5!important;margin:8px 0 16px">{_html_escape(subtitle)}</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px">{_cards}</div></div><style>[data-testid="stApp"] .ov-registered-card div {{-webkit-text-fill-color:currentColor!important;opacity:1!important;}}</style>', unsafe_allow_html=True)
+    st.markdown(f'<div class="ov-registered-card" style="background:#102b50;border-radius:16px;padding:20px;margin:12px 0"><div style="color:#8ee8de!important;-webkit-text-fill-color:#8ee8de!important;font-size:23px;font-weight:750">{_html_escape(title)}</div><div style="color:#dce8f5!important;-webkit-text-fill-color:#dce8f5!important;margin:8px 0 16px">{_html_escape(subtitle)}</div><div style="display:grid;grid-template-columns:{_columns};gap:12px">{_cards}</div></div><style>[data-testid="stApp"] .ov-registered-card div {{opacity:1!important;}}</style>', unsafe_allow_html=True)
 
 # Registered-depot performance uses saved depot-specific evaluation evidence.
 if (st.session_state.get("_optivolt_requested_section") == "⚙️ Model Performance"
@@ -3812,7 +3890,11 @@ if (st.session_state.get("_optivolt_requested_section") == "⚙️ Model Perform
     try:
         _record = _perf_dep.registry().get(_target, {})
         _active = _record.get("active", "Not activated")
-        _versions = _perf_dep.available_versions(_target)
+        import long_term_lstm as _perf_long
+        _family = st.radio("Forecasting model", ["LSTM 1", "LSTM 2"], horizontal=True, key=f"perf_family_{_target}")
+        _is_long = _family == "LSTM 2"
+        if _is_long: _active = _perf_long.active_version(_target)
+        _versions = _perf_long.evaluation_versions(_target) if _is_long else _perf_dep.available_versions(_target)
         _cap, _warn = _perf_dep.configured_thresholds(_target)
         st.caption(f"Selected depot: {_target} · Active model: {_active} · Current planning threshold: {_cap:g} kW")
         if not _versions:
@@ -3820,8 +3902,8 @@ if (st.session_state.get("_optivolt_requested_section") == "⚙️ Model Perform
             st.stop()
         _version = st.selectbox("Saved evaluation version", _versions,
             index=_versions.index(_active) if _active in _versions else 0,
-            key=f"registered_performance_version_{_target}")
-        _meta_path = _perf_dep.depot_dir(_target) / "versions" / _version / "metadata.json"
+            key=f"registered_performance_version_{_target}_{_family}")
+        _meta_path = _perf_dep.depot_dir(_target) / ("long_versions" if _is_long else "versions") / _version / "metadata.json"
         if not _meta_path.is_file():
             st.info("No saved held-out evaluation metadata is available for this model version.")
             st.stop()
@@ -3829,16 +3911,16 @@ if (st.session_state.get("_optivolt_requested_section") == "⚙️ Model Perform
         if _meta.get("depot") != _target or not _meta.get("candidate_metrics"):
             st.warning("Verified evaluation results for this depot and version are unavailable.")
             st.stop()
-        _rows = [{"Model": f"LSTM {_version}", **_meta["candidate_metrics"]}]
+        _rows = [{"Model": f"{_family} {_version}", **_meta["candidate_metrics"]}]
         for _label, _key in [("Previous active model", "previous_active_metrics"),
-                             ("Previous-day baseline", "previous_day_baseline_metrics")]:
+                             ("30-day persistence" if _is_long else "Previous-day baseline", "baseline_metrics" if _is_long else "previous_day_baseline_metrics")]:
             if _meta.get(_key):
                 _rows.append({"Model": _label, **_meta[_key]})
         _results = pd.DataFrame(_rows)
         st.markdown("### Saved held-out evaluation results")
         st.caption("Recorded at training time; changing the current capacity does not recalculate these saved breach metrics. No retraining occurs on this page.")
         _candidate = _meta["candidate_metrics"]
-        _baseline = _meta.get("previous_day_baseline_metrics") or {}
+        _baseline = _meta.get("baseline_metrics" if _is_long else "previous_day_baseline_metrics") or {}
         def _saved_number(record, key):
             try:
                 v = float(record.get(key))
@@ -3846,7 +3928,7 @@ if (st.session_state.get("_optivolt_requested_section") == "⚙️ Model Perform
             except (TypeError, ValueError):
                 return None
         _tiles = []
-        _criteria = [("MAE (kW)", "MAE", " kW", False), ("RMSE (kW)", "RMSE", " kW", False), ("R²", "R²", "", True), ("Breach recall (%)", "Breach recall", "%", True), ("False alarm ratio (%)", "False alarm ratio", "%", False), ("F1-score", "F1-score", "", True)]
+        _criteria = [("MAE (kW)", "MAE", " kW", False), ("RMSE (kW)", "RMSE", " kW", False), ("R²", "R²", "", True), ("Breach recall (%)", "Breach recall", "%", True), ("False alarm ratio (%)", "False alarm ratio", "%", False), ("F1-score", "F1-score", "", True), ("Balanced accuracy (%)", "Balanced accuracy", "%", True), ("Peak-demand MAE (kW)", "Peak-demand MAE", " kW", False), ("Training duration (s)", "Training duration", " s", False)]
         for _metric, _label, _unit, _higher in _criteria:
             _v = _saved_number(_candidate, _metric)
             _base = _saved_number(_baseline, _metric)
@@ -3857,13 +3939,52 @@ if (st.session_state.get("_optivolt_requested_section") == "⚙️ Model Perform
                 _change = 100 * (_base - _v) / _base
                 _detail += f" · {abs(_change):.1f}% {'lower' if _change >= 0 else 'higher'} error"
             _tiles.append((_label, _value, _detail))
-        _registered_card_grid("Held-out model evaluation", f"{_target} · Saved LSTM {_version} · One-step prediction", _tiles, performance=True)
-        st.markdown("#### Model comparison scorecard")
+        _registered_card_grid("Held-out model evaluation", f"{_target} · {_family} {_version} · " + ("Direct 30-day prediction" if _is_long else "One-step prediction"), _tiles, performance=True)
         _score = _results.set_index("Model").T.reset_index().rename(columns={"index":"Evaluation criterion"})
-        st.dataframe(_score, hide_index=True, use_container_width=True, height=min(650, 38*(len(_score)+1)))
+        _directions = {m: (1 if higher else -1) for m, _, _, higher in _criteria}
+        _directions.update({"Breach precision (%)": 1, "Specificity (%)": 1})
+        _score_html = []
+        for _, _row in _score.iterrows():
+            _metric = str(_row.iloc[0])
+            _vals = [_saved_number({"v": v}, "v") for v in _row.iloc[1:]]
+            _direction = _directions.get(_metric)
+            _finite = [v for v in _vals if v is not None]
+            _best = (max(_finite) if _direction == 1 else min(_finite)) if _direction and len(_finite) > 1 else None
+            if _metric == "Mean bias error (kW)" and len(_finite) > 1:
+                _best = min(_finite, key=abs)
+            _cells = []
+            for _v, _raw in zip(_vals, _row.iloc[1:]):
+                _winner = _best is not None and _v is not None and np.isclose(_v, _best)
+                _display = "N/A" if _v is None else (f"{_v:,.0f}" if _metric == "Observations" else f"{_v:.1f}" if "(%)" in _metric else f"{_v:.3f}")
+                _cells.append(f'<td class="{"best" if _winner else ""}">{_html_escape(_display)}</td>')
+            _score_html.append(f'<tr><td>{_html_escape(_metric)}</td>{"".join(_cells)}</tr>')
+        _headers = "".join(f'<th>{_html_escape(str(c))}</th>' for c in _score.columns)
+        _insights = []
+        for _metric in ("MAE (kW)", "RMSE (kW)"):
+            _v, _b = _saved_number(_candidate, _metric), _saved_number(_baseline, _metric)
+            if _v is not None and _b is not None and _b > 0:
+                _change = 100 * (_b - _v) / _b
+                _insights.append(f"{_metric}: {abs(_change):.1f}% {'lower' if _change >= 0 else 'higher'} than persistence.")
+        _specificity = _saved_number(_candidate, "Specificity (%)")
+        _recall = _saved_number(_candidate, "Breach recall (%)")
+        if _recall is not None:
+            _insights.append(f"Breach recall: {_recall:.1f}%.")
+        if _specificity is not None:
+            _insights.append(f"Specificity: {_specificity:.1f}%." + (" The saved specificity indicates no successful identification of non-breach intervals; check class counts before interpreting." if _specificity == 0 else ""))
+        st.markdown(f'''<div class="ov-score"><style>
+        .ov-score {{background:#102b50;color:white;border-radius:18px;padding:22px;margin:12px 0;font-family:Arial,sans-serif}}
+        .ov-score * {{box-sizing:border-box;opacity:1!important;-webkit-text-fill-color:currentColor!important}}
+        .ov-score h3 {{color:#9ce9e2!important;margin:0 0 14px;font-size:23px}}
+        .ov-score table {{width:100%;border-collapse:collapse;background:#173858;font-size:15px}}
+        .ov-score th,.ov-score td {{padding:12px!important;border:0!important;border-bottom:1px solid #365573!important;color:#fff!important;text-align:left}}
+        .ov-score th {{background:#21466b;color:#a5e8e3!important}}
+        .ov-score tr:nth-child(even) td {{background:#1c4062}}
+        .ov-score td.best {{color:#a7f3d0!important;font-weight:700;background:#164e50!important}}
+        .ov-score p {{color:#dce8f5!important;margin:12px 0}}
+        </style><h3>Model comparison scorecard</h3><div style="overflow-x:auto"><table><thead><tr>{_headers}</tr></thead><tbody>{"".join(_score_html)}</tbody></table></div><p>Green = best available comparable result. N/A = unavailable or undefined.</p><div style="background:#21466b;border-radius:12px;padding:16px"><h3>Performance interpretation</h3><p>{_html_escape(" ".join(_insights) or "No comparable metrics available.")}</p></div></div>''', unsafe_allow_html=True)
         st.markdown("#### Model comparison charts")
         with st.expander("Detailed model comparison charts", expanded=False):
-            _chart_metrics = [m for m in ("MAE (kW)", "RMSE (kW)", "R²", "Breach recall (%)", "False alarm ratio (%)") if m in _results and _results[m].notna().any()]
+            _chart_metrics = [m for m in ("MAE (kW)", "RMSE (kW)", "R²", "Breach recall (%)", "False alarm ratio (%)", "F1-score", "Balanced accuracy (%)", "Peak-demand MAE (kW)", "Training duration (s)") if m in _results and _results[m].notna().any()]
             for _start in range(0, len(_chart_metrics), 2):
                 for _col, _metric in zip(st.columns(2), _chart_metrics[_start:_start+2]):
                     with _col:
@@ -3873,7 +3994,10 @@ if (st.session_state.get("_optivolt_requested_section") == "⚙️ Model Perform
                         _fig = go.Figure(go.Bar(x=_plot["Model"], y=_plot[_metric], marker_color=["#0F827F" if str(n).startswith("LSTM ") else "#64748B" if n == "Previous-day baseline" else "#2563EB" for n in _plot["Model"]], text=[f"{v:.3g}" for v in _plot[_metric]], textposition="outside", cliponaxis=False))
                         _fig.update_layout(title=_metric, height=300, margin=dict(l=45,r=20,t=55,b=65), paper_bgcolor="#FFFFFF", plot_bgcolor="#FFFFFF", font=dict(color="#172033"), yaxis=dict(rangemode="tozero",gridcolor="#E2E8F0"), xaxis=dict(tickfont=dict(size=11)))
                         st.plotly_chart(_fig, use_container_width=True, config={"displayModeBar":False})
-        st.caption("These are saved one-step evaluation results, not validated multi-day forecasts. Baseline coverage may differ; see observation counts. Peak-demand MAE and training duration are not recorded in this metadata.")
+        if _is_long:
+            st.caption(f"Direct 30-day held-out evaluation · {_meta.get('test_windows', 'Unknown')} test windows. Overlapping windows count forecast instances, not unique readings. Peak-demand MAE uses actual intervals at or above the training capacity. Missing metrics are not inferred.")
+        else:
+            st.caption("Saved one-step evaluation results, not validated multi-day forecasts. Missing metrics are not inferred.")
     except Exception as _exc:
         st.error(f"Model Performance unavailable for {_target}: {_exc}")
     st.stop()
@@ -4097,8 +4221,9 @@ try:
                     _optivolt_info_cards([("SELECTED DEPOT", _depot),
                         ("HISTORICAL READINGS", f"{len(_observations):,}"),
                         ("GRID CAPACITY", f"{_cap:.1f} kW"),
-                        ("MODEL STATUS", "Active saved model" if _planning_registered and all(p.is_file() for p in _planning_dep.active_paths(_depot)) else "Source required")])
-                    _native = _planning_registered and all(p.is_file() for p in _planning_dep.active_paths(_depot))
+                        ("MODEL STATUS", "Saved baseline" if _planning_registered else "Source required")])
+                    import long_term_lstm as _planning_long
+                    _native = _planning_registered and (all(p.is_file() for p in _planning_dep.active_paths(_depot)) or _planning_long.model_available(_depot))
                     if _planning_registered and not _native:
                         st.warning("No active saved LSTM is available for this depot. Activate a compatible model in Depot Setup before planning.")
                         st.stop()
@@ -4114,15 +4239,48 @@ try:
                     ]
                     _source = _depot if _native else st.selectbox("Borrow a saved LSTM trained on", ["Select a source depot"] + _sources,
                                            key="uploaded_planning_source")
-                    _hours = st.selectbox("Forecast duration", [24, 48, 72, 168, 336, 720], key="uploaded_planning_hours",
-                                          format_func=lambda n: f"{n} hours")
                     _future_start = None
+                    _shared_result = None
                     if _native:
-                        from datetime import date as _plan_date, timedelta as _plan_delta
-                        _mode = st.radio("Baseline forecast mode", ["After latest observations", "Future demand prediction"], key="registered_planning_mode")
-                        if _mode == "Future demand prediction":
-                            _future_start = st.date_input("Baseline prediction start date", value=_plan_date.today()+_plan_delta(days=1), min_value=_plan_date.today(), key="registered_planning_date")
-                            st.caption("Future baseline uses a historical-pattern input with zero assumed growth; planning adjustments are applied afterwards.")
+                        import forecast_results_store as _shared_store
+                        try:
+                            _payload = _shared_store.load(_depot)
+                            if not _payload:
+                                raise ValueError("No saved forecast exists for this depot.")
+                            _long_baseline = str(_payload.get("model", "")).startswith("LSTM 2")
+                            _baseline_revision = _planning_long.artifact_revision(_depot) if _long_baseline else _planning_dep.model_revision(_depot)
+                            if (_payload.get("model_revision") != list(_baseline_revision)
+                                    or _payload.get("dataset_revision") != list(_planning_dep.dataset_revision(_depot))):
+                                raise ValueError("The saved forecast predates this model or data revision, or has no revision metadata.")
+                            _times = pd.DatetimeIndex(pd.to_datetime(_payload["timestamps"], errors="raise"))
+                            _values = np.asarray(_payload["demand_kw"], dtype=float)
+                            if len(_times) < 8 or len(_times) != len(_values) or _values.ndim != 1:
+                                raise ValueError("Saved forecast has insufficient intervals or mismatched timestamps and demand values.")
+                            if _times.hasnans or not _times.is_unique:
+                                raise ValueError("Saved forecast contains missing or duplicate timestamps.")
+                            if not np.isfinite(_values).all():
+                                raise ValueError("Saved forecast contains non-finite demand values.")
+                            # Compare timedeltas directly: pandas datetime storage may use us or ns.
+                            _steps = _times[1:] - _times[:-1]
+                            _bad_steps = np.flatnonzero(_steps != pd.Timedelta(minutes=SAMPLING_MINUTES))
+                            if len(_bad_steps):
+                                _i = int(_bad_steps[0])
+                                raise ValueError(f"Saved forecast has {len(_bad_steps)} irregular intervals; first: {_times[_i]} to {_times[_i+1]} (expected 15 minutes).")
+                            _hours = len(_times) * SAMPLING_MINUTES / 60
+                            _ref = _shared_store.forecast_reference(_payload)
+                            _shared_result = {"depot": _depot, "source": _source, "hours": _hours,
+                                "future_start": str(_future_start), "source_artifacts": _baseline_revision,
+                                "times": _times, "values": _values, "history_end": str(_observations.index.max()),
+                                "history_fingerprint": hashlib.sha256(pd.util.hash_pandas_object(_observations, index=True).values.tobytes()).hexdigest(),
+                                "forecast_reference": _ref}
+                        except (OSError, ValueError, TypeError, KeyError) as _exc:
+                            st.info(f"{_exc} Open Demand Prediction, select this depot and generate a forecast before planning.")
+                            st.stop()
+                        st.markdown("### Step 1 — Saved baseline forecast")
+                        _registered_card_grid("Shared Demand Prediction baseline", f"{_depot} · {_payload.get('model', 'Saved forecast')}", [("Forecast duration", f"{_hours:g} hours", f"{len(_times)} readings"), ("Baseline peak", f"{np.max(_values):.2f} kW", "Unchanged saved forecast"), ("Model version", str(_payload.get('model_version', 'active')), f"Reference: {_ref}")], performance=True)
+                        st.caption(f"Forecast window: {_times[0]:%d %b %Y %H:%M} to {(_times[-1]+pd.Timedelta(minutes=SAMPLING_MINUTES)):%d %b %Y %H:%M} (end exclusive). To change dates or duration, generate a new forecast in Demand Prediction.")
+                    else:
+                        _hours = st.selectbox("Forecast duration", [24, 48, 72, 168, 336, 720], key="uploaded_planning_hours", format_func=lambda n: f"{n} hours")
                     st.markdown("### Step 2 — Apply planning conditions")
                     st.caption("These adjustments apply to the selected depot's baseline forecast. They do not retrain the LSTM.")
                     _preset = st.selectbox("Planning preset", ["Custom", "No operational changes", "Fleet expansion", "Managed charging"], key="uploaded_plan_preset")
@@ -4206,7 +4364,7 @@ try:
                             _flexible = st.slider("Flexible charging available (%)", 0, 100, _pflex, 5, key="uploaded_planning_flexible")
                             _shift = st.selectbox("Charging time shift (hours)", [0.0, 0.5, 1.0, 2.0, 4.0], index=[0.0, 0.5, 1.0, 2.0, 4.0].index(float(_pshift)), key="uploaded_planning_shift")
                             _surge_enabled = st.checkbox("Add temporary charging surge", key="uploaded_planning_surge_enabled")
-                            _surge_start = st.number_input("Surge starts after (hours)", 0.0, float(_hours)-0.25, 2.0, 0.5, disabled=not _surge_enabled, key="uploaded_planning_surge_start")
+                            _surge_start = st.number_input("Surge starts after (hours)", 0.0, float(_hours)-0.25, min(2.0, float(_hours)-0.25), 0.5, disabled=not _surge_enabled, key="uploaded_planning_surge_start")
                             _surge_duration = st.number_input("Surge duration (hours)", 0.25, float(_hours), 1.0, 0.25, disabled=not _surge_enabled, key="uploaded_planning_surge_duration")
                             _surge_uplift = st.slider("Temporary surge uplift (%)", 0, 150, 25, 5, disabled=not _surge_enabled, key="uploaded_planning_surge_uplift")
                             _cap_enabled = st.checkbox("Apply peak-period load cap", key="uploaded_planning_cap_enabled")
@@ -4220,7 +4378,7 @@ try:
                             _valid_seed = True
                         except ValueError:
                             _valid_seed = False
-                    if not _valid_seed:
+                    if not _valid_seed and not _native:
                         st.warning("The latest 24-hour input window is incomplete after 15-minute alignment. Upload valid consecutive readings covering the latest 24 hours in Depot Setup, then return here. Missing demand is not filled.")
                     if not _sources and not _native:
                         st.info("No compatible saved source-model artifacts are currently available.")
@@ -4280,16 +4438,13 @@ try:
                             st.line_chart(pd.DataFrame({"Observed (kW)": _transfer["actual"],
                                                         "Borrowed LSTM (kW)": _transfer["predicted"]},
                                                        index=_transfer["timestamps"]))
-                    if st.button("Generate baseline forecast", type="primary",
+                    if not _native and st.button("Generate baseline forecast", type="primary",
                                  disabled=(_source == "Select a source depot" or not _valid_seed),
                                  key="uploaded_planning_generate"):
                         try:
                             with st.spinner(f"Forecasting {_depot} with the {_source}-trained model..."):
                                 _signature = _saved_lstm_artifact_signature(_source)
-                                if _native:
-                                    _, _forecast = _planning_dep._cached_extended_forecast(_depot, _planning_dep.model_revision(_depot), _planning_dep.dataset_revision(_depot), _hours, start_date=str(_future_start) if _future_start is not None else None, growth_pct=0, run_id=__import__("time").time_ns())
-                                    _times, _values = _forecast.index, _forecast.to_numpy()
-                                elif _signature is None:
+                                if _signature is None:
                                     raise FileNotFoundError("The selected source model or scalers are no longer available.")
                                 if not _native:
                                     _borrow_model, _borrow_scalers, _ = _load_saved_builtin_model(_source, _signature)
@@ -4310,16 +4465,16 @@ try:
                             }
                         except Exception as _err:
                             st.error(f"Forecast could not be generated: {_err}")
-                    _result = st.session_state.get("uploaded_planning_result")
+                    _result = _shared_result if _native else st.session_state.get("uploaded_planning_result")
                     if (_result and _result["depot"] == _depot and _result["source"] == _source
                             and _result["hours"] == _hours and _result.get("future_start") == str(_future_start)
                             and _result.get("source_artifacts") is not None
-                            and _result.get("source_artifacts") == (_planning_dep.model_revision(_depot) if _native else _saved_lstm_artifact_signature(_source))
+                            and _result.get("source_artifacts") == (_baseline_revision if _native else _saved_lstm_artifact_signature(_source))
                             and _result["history_end"] == str(_observations.index.max())
                             and _result.get("history_fingerprint") == hashlib.sha256(
                                 pd.util.hash_pandas_object(_observations, index=True).values.tobytes()
                             ).hexdigest()):
-                        _planning_signature = hashlib.sha256(repr((_depot, _source, _hours, _future_start, _result.get("source_artifacts"), _result.get("history_fingerprint"), np.asarray(_result["values"], dtype=float).tobytes(), _cap, _preset, _growth, _fixed, _coincidence, _reduction, _flexible, _shift, _surge_enabled, _surge_start, _surge_duration, _surge_uplift, _cap_enabled, _load_cap)).encode()).hexdigest()
+                        _planning_signature = hashlib.sha256(repr((_depot, _source, _hours, _future_start, _result.get("source_artifacts"), _result.get("history_fingerprint"), _result.get("forecast_reference"), np.asarray(_result["values"], dtype=float).tobytes(), _cap, _preset, _growth, _fixed, _coincidence, _reduction, _flexible, _shift, _surge_enabled, _surge_start, _surge_duration, _surge_uplift, _cap_enabled, _load_cap)).encode()).hexdigest()
                         if st.button("Generate planning forecast", type="primary", key="uploaded_planning_scenario_generate"):
                             st.session_state["uploaded_planning_scenario_signature"] = _planning_signature
                         if st.session_state.get("uploaded_planning_scenario_signature") != _planning_signature:
@@ -4364,9 +4519,9 @@ try:
                         _plan_fig.update_xaxes(range=[_plot_times[0], _plot_times[-1]], showgrid=True, gridcolor="#E2E8F0")
                         _plan_fig.update_yaxes(range=[0, max(float(np.max(_base)), float(np.max(_scenario)), _cap, 1.0)*1.12], gridcolor="#E2E8F0")
                         _optivolt_plotly_chart(_plan_fig, use_container_width=True, key="registered_planning_capacity_chart")
-                        st.caption("Original 15-minute forecast values; no curve smoothing or artificial peaks. " + ("The baseline uses the same registered-depot forecast engine as Demand Prediction." if _native else "The baseline uses the selected borrowed LSTM."))
-                        if _native and _hours > 72:
-                            st.caption("Extended forecast: first 72 hours use recursive LSTM predictions; later intervals use the historical demand profile.")
+                        st.caption("Original 15-minute forecast values; no curve smoothing or artificial peaks. " + ("The baseline is the exact saved Demand Prediction forecast; only the planning scenario is adjusted." if _native else "The baseline uses the selected borrowed LSTM."))
+                        if _native:
+                            st.caption(f"Shared forecast reference: {_ref} · {_payload.get('model', 'Saved forecast')}")
                         with st.expander("Compare with recent observed demand", expanded=False):
                             _recent_observed = _observations.tail(7*24*60//SAMPLING_MINUTES)
                             _hist_fig = go.Figure(go.Scatter(x=_recent_observed.index, y=_recent_observed.to_numpy(), mode="lines", name="Observed demand", line=dict(color="#2563EB", width=1.6, shape="linear")))
@@ -4376,22 +4531,38 @@ try:
                             _optivolt_plotly_chart(_hist_fig, use_container_width=True, key="registered_planning_observed_chart")
                             st.caption("Observed readings and future predictions cover different periods. Recursive forecasts can smooth short-term fluctuations; this comparison is not an accuracy evaluation.")
                         _registered_card_grid("Capacity Outlook", f"Planning threshold: {_cap:g} kW", [("Baseline energy", f"{np.sum(_base)*SAMPLING_MINUTES/60:.1f} kWh", "Forecast window"), ("Scenario energy", f"{np.sum(_scenario)*SAMPLING_MINUTES/60:.1f} kWh", "Forecast window"), ("Peak headroom", f"{_cap-np.max(_scenario):.2f} kW", "Capacity minus scenario peak"), ("Time above capacity", f"{np.sum(_scenario > _cap)*SAMPLING_MINUTES} min", "Cumulative duration")], performance=True)
-                        _risk = "Capacity exceeded" if np.any(_scenario > _cap) else "No modelled capacity exceedance"
-                        if np.any(_scenario > _cap):
-                            from streamlit.components.v1 import html as _capacity_warning_frame
-                            _warning_peak = float(np.max(_scenario))
-                            _warning_minutes = int(np.sum(_scenario > _cap) * SAMPLING_MINUTES)
-                            _warning_hours, _warning_remainder = divmod(_warning_minutes, 60)
-                            _capacity_warning_frame(f'''<div style="box-sizing:border-box;background:#FDE8E8;border:1px solid #B91C1C;border-left:6px solid #B91C1C;border-radius:14px;padding:18px;font-family:Arial,sans-serif;color:#7F1D1D;line-height:1.5">
-                            <div style="font-size:22px;font-weight:750;color:#B91C1C">Capacity exceeded — High risk</div>
-                            <div style="margin:8px 0">Projected peak <b>{_warning_peak:.2f} kW</b> exceeds the configured capacity of <b>{_cap:.2f} kW</b> by <b>{_warning_peak-_cap:.2f} kW</b>.</div>
-                            <div><b>Time above capacity:</b> {_warning_hours} h {_warning_remainder:02d} min (cumulative).</div>
-                            <div style="border-top:1px solid #F5B7B7;margin-top:12px;padding-top:10px"><b>Recommended action:</b> Consider managed or staggered charging and review grid capacity before accommodating the proposed demand growth.</div></div>''', height=245, scrolling=True)
+                        from streamlit.components.v1 import html as _capacity_status_frame
+                        _status_peak = float(np.max(_scenario))
+                        _status_headroom = float(_cap - _status_peak)
+                        _status_spare = 100 * _status_headroom / _cap if _cap > 0 else 0.0
+                        _status_minutes = int(np.sum(_scenario > _cap) * SAMPLING_MINUTES)
+                        _status_h, _status_m = divmod(_status_minutes, 60)
+                        if _status_peak > _cap:
+                            _status_title = "Capacity exceeded — High risk"
+                            _status_colour, _status_bg = "#991B1B", "#FDE8E8"
+                            _status_detail = f"The scenario peak exceeds grid capacity by {-_status_headroom:.2f} kW. Predicted time above capacity: {_status_h} h {_status_m:02d} min (cumulative)."
+                            _status_action = "Consider managed or staggered charging and review grid capacity before increasing demand."
+                        elif _status_peak >= 0.8 * _cap:
+                            _status_title = "Approaching grid capacity"
+                            _status_colour, _status_bg = "#854D0E", "#FFF4D6"
+                            _status_detail = f"The scenario reaches at least 80% of grid capacity. Remaining peak headroom: {_status_headroom:.2f} kW ({_status_spare:.1f}%). No intervals are predicted above capacity."
+                            _status_action = "Monitor peak demand and consider staggering charging before further growth."
                         else:
-                            st.success(_risk)
-                        st.caption("A load cap is a hypothetical operational constraint, not proof that the depot can enforce it. Suppressed charging energy may need to be delivered later or elsewhere." + (" A borrowed LSTM has not been validated on this depot." if not _native else ""))
-                        st.caption(f"Model assigned to {_depot}. These are scenario estimates, not validated model-performance results." if _native else f"Transfer model: {_source} → {_depot}. These are scenario estimates, not validated {_depot} model-performance results. "
-                                   "Validate the borrowed model on this depot before operational decisions.")
+                            _status_title = "Within grid capacity"
+                            _status_colour, _status_bg = "#166534", "#E7F6ED"
+                            _status_detail = f"The scenario remains within grid capacity, with {_status_headroom:.2f} kW ({_status_spare:.1f}%) of peak capacity available. No capacity exceedance is predicted."
+                            _status_action = "Continue monitoring demand as fleet charging requirements increase."
+                        _status_note = "Planning estimates, not measured demand."
+                        if _cap_enabled:
+                            _status_note += " Charging energy restricted by the load cap may need to be delivered later or elsewhere."
+                        if not _native:
+                            _status_note += " The borrowed model has not been validated for this depot."
+                        _capacity_status_frame(f'''<div style="box-sizing:border-box;background:{_status_bg};border:1px solid {_status_colour};border-left:6px solid {_status_colour};border-radius:14px;padding:18px;font-family:Arial,sans-serif;color:{_status_colour};line-height:1.5">
+                        <div style="font-size:22px;font-weight:750">{_status_title}</div>
+                        <div style="margin:8px 0">Scenario peak: <b>{_status_peak:.2f} kW</b> &nbsp;·&nbsp; Grid capacity: <b>{_cap:.2f} kW</b></div>
+                        <div>{_status_detail}</div>
+                        <div style="margin-top:10px"><b>Recommended action:</b> {_status_action}</div>
+                        <div style="font-size:13px;margin-top:8px">{_status_note}</div></div>''', height=290 if (_cap_enabled or not _native) else 240, scrolling=True)
                     else:
                         st.info("Generate a baseline forecast to view the growth scenario." if _native else "Select a source model and generate a forecast to view the growth scenario.")
                     st.stop()
