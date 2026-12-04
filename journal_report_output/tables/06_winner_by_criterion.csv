@@ -1,0 +1,10 @@
+﻿Criterion,MetricColumn,Direction,WinningModel,WinningValue
+Lowest MAE,MAE_kW,Lower,LSTM,0.5618764500536471
+Lowest RMSE,RMSE_kW,Lower,LSTM,1.352380314236605
+Highest R²,R2,Higher,LSTM,0.9237376381771998
+Highest F1-score,F1,Higher,LSTM,0.7341772151898734
+Highest balanced accuracy,BalancedAccuracy,Higher,LSTM,0.8273395721925134
+Fastest training,TrainingSeconds,Lower,Previous-day same-time,0.0
+Highest breach recall,Recall,Higher,LSTM,0.6590909090909091
+Lowest false alarm ratio,FalseAlarmRatio,Lower,Random Forest,0.1382113821138211
+Lowest peak-demand MAE,PeakDemandMAE_kW,Lower,LSTM,2.165690047870983
