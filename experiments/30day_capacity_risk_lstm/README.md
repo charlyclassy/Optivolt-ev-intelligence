@@ -1,46 +1,96 @@
-> **Current portal relationship:** This archived probability classifier is not LSTM 2 in the operational portal. Preserve its original results; do not use them as numerical demand forecast accuracy.
+# Short-term and direct 30-day demand forecasting — archived research
 
-# Nine-depot 30-day capacity-exceedance risk LSTM — ORIGINAL EXPERIMENT EVIDENCE
+`optivolt_experiment.py` is a standalone research workflow, not the Streamlit entry point. It audits nine UKPN datasets, prepares chronological partitions (70/15/15), generates synthetic profiles from training data, compares four models at Bexleyheath, trains direct 30-day models and exports tables and figures. Numeric source readings flagged `observed=0` are retained by the script; do not describe every retained value as independently verified metering.
 
-This is the original experiment created during prior analysis. The original training script was located in `90day_daily_resolution_LSTM_improvement.zip`. 
-## What corresponds to the engineering report
+## Bexleyheath archived comparison
 
-- Report Section 7.5: historical shared LSTM, 90 daily input periods, four 30-day future blocks (days 1–7, 8–14, 15–21, 22–30), nine depots.
-- Primary held-out review: 36 blocks, including 30 actual exceedance blocks and six non-exceedance blocks.
-- LSTM: TP 27, FN 3, FP 1, TN 5; recall 90.0%, precision 96.4%, balanced accuracy 86.7%.
-- Saved risk probabilities: probability MAE 0.17323997; Brier score 0.09297754.
-- Previous-week rule: TP 30, FN 0, FP 2, TN 4; **higher recall** than the LSTM.
-- LSTM output is a probability for whether any historical quarter-hour demand exceeds the illustrative 17 kW within a future block, NOT a 15-minute load prediction.
-- The observed historical holdouts were explored in multiple experiments; they are not a new independent external validation. Only six of the 36 blocks were negatives. Four block outcomes from one depot/month are related, not independent replicates.
+The saved `tables/short_term_model_comparison.csv` records 5,616 held-out forecast instances, 176 actual above-threshold intervals and an illustrative 17 kW threshold. These are one-step comparisons, not 24-hour recursive accuracy.
 
-## Quick check without ML dependencies
+| Criterion | Persistence | RF | XGBoost | LSTM |
+|---|---:|---:|---:|---:|
+| MAE (kW) | 3.047 | 0.660 | 0.617 | 0.562 |
+| RMSE (kW) | 5.305 | 1.406 | 1.368 | 1.352 |
+| R² | -0.173 | 0.918 | 0.922 | 0.924 |
+| Recall (%) | 22.2 | 60.2 | 58.5 | 65.9 |
+| False alarm ratio (%) | 76.2 | 13.8 | 16.3 | 17.1 |
+| F1 (%) | 22.9 | 70.9 | 68.9 | 73.4 |
+| Balanced accuracy (%) | 59.9 | 80.0 | 79.1 | 82.7 |
+| Peak-demand MAE (kW) | 11.435 | 2.527 | 2.587 | 2.166 |
+| Training seconds | N/A (archived 0) | 5.734 | 0.906 | 661.110 |
 
-`python verify_saved_results.py`
+LSTM leads seven criteria but misses 60 of 176 actual breaches. RF leads false alarm ratio and XGBoost leads trained-model speed. The original archived winner table counts persistence as the speed winner; the table above distinguishes no fitting from training speed. Peak MAE here is interval error conditional on actual demand above capacity. A separate recursive 24-hour illustration is exported and must not be confused with one-step metrics.
 
-Reads `heldout_comparison.csv`, computes confusion counts, probability MAE and Brier score, and verifies exact agreement with `results.json`. Verified by execution while preparing this package. This **recalculates saved-result metrics**; it does not retrain.
+## Direct 30-day research
 
-## Full model training (optional)
-
-`python 30day_capacity_risk_lstm/train_90day_daily_resolution_lstm.py` (from this outer experiment folder; the script is in the nested folder)
-
-The nine original depot CSV files are under `data/`, and the adapted script produces output in `rerun_outputs/`. Requires Python, numpy, pandas, Keras 3 and PyTorch backend. It trains a new model. Even with the original seed, hardware/library differences can give different probabilities; do not present a fresh rerun as the original experiment without comparing results. The model was trained with Keras backend **torch** (not TensorFlow). Source script uses seed 2032, 90 days of daily features plus 10 recent-demand statistics, validation-selected threshold 0.825, weighted binary loss and early stopping.
-
-## Evidence files
-
-- `train_90day_daily_resolution_lstm.py`: portable version of original training script
-- `heldout_comparison.csv`: original per-depot, per-block probabilities, labels and warnings
-- `results.json`: original summary counts and comparisons
-- `verified_metrics.json`: independently recalculated from CSV, checked against original results
-- `shared_daily_resolution_lstm.keras`: archived fitted research model
-- `scalers.npz` and `depot_stats.json`: original training normalization and depot-specific parameters
-- `training_history.csv`: training and validation losses
-- `daily_resolution_lstm_comparison.png`: original comparison graphic
-- `data/`: original nine depot CSVs for running locally
-
-##  Appendix F wording
-
-**30-day capacity-exceedance risk experiment (Section 7.5):** The shared LSTM was trained using `train_90day_daily_resolution_lstm.py`, with daily-resolution features from the preceding 90 days and four probability outputs for days 1–7, 8–14, 15–21 and 22–30. Its historical held-out predictions and results are recorded in `heldout_comparison.csv` and `results.json`. The reproducibility check `verify_saved_results.py` recalculates the reported 27 correct warnings, three missed exceedances, one false warning and five correct no-warnings, as well as probability MAE and Brier score. This experimental model is separate from the direct 30-day kW forecasting model and from the portal's recursive forecasting feature.
+60 days of quarter-hour input predict 30 days directly. The archived results record 59 test windows per depot and lower MAE than persistence in all nine depots. The first six depots use 276 synthetic training windows in addition to 184 real training windows; Premier Park, Victoria and Whitechapel use no synthetic training windows. See `tables/30day_all_depots_test_metrics.csv` for exact values. LSTM MAE ranges from 2.091 kW (Orpington) to 21.786 kW (Mount Pleasant). These results do not prove capacity-breach detection or equivalence to deployed weights.
 
 
-## VS Code execution update
-Open the Python script and choose Run Python File (or Ctrl+F5). No arguments required. `verify_forecasting_results.py` in the forecasting folder recalculates archived augmented results (5,616 rows), not the original portal comparison. `optivolt_experiment.py` performs fresh experimental training using the bundled sibling capacity-risk data folder; it is not a deployed-model audit. Direct 30-day target windows now cannot cross split boundaries; results may differ or training may stop if a split is insufficient. Persistence training duration is not applicable. The historical risk training script remains a separate classifier, not portal LSTM 2. Fresh training defaults to TensorFlow-backed Keras and saves in timestamped `new_runs` folders. Verification scripts do not retrain. No hybrid or registered-model backtest is claimed by these historical scripts.
+## Experimental scripts
+
+All six scripts are located in `experiments/short_term_and_30day_forecasting/`. Open the repository in VS Code, select the Python interpreter with TensorFlow and research dependencies installed, open the desired script and press **Ctrl+F5**. No launcher or terminal arguments are needed for normal execution.
+
+| Script | Purpose | Retrains? |
+|---|---|---|
+| `optivolt_experiment.py` | Preprocessing, chronological splitting, augmentation, four-model comparison and direct 30-day training | Yes, research models |
+| `verify_forecasting_results.py` | Recalculate nine criteria from saved predictions | No |
+| `hybrid_forecasting_experiment.py` | Evaluate saved hybrid forecasts against persistence | No |
+| `registered_depot_evaluation.py` | Audit saved candidate evaluation metadata | No |
+| `model_selection_validation.py` | Test automatic selection rules | No |
+| `capacity_planning_validation.py` | Test planning transformations and independently calculate energy and capacity summaries | No |
+
+The main experiment reads `data/processed/depot_demand.csv` when available. Training and verification results are saved in `experiments/short_term_and_30day_forecasting/new_runs/`. Additional validation results are saved in repository-root `experiment_outputs/`. Keep datasets and models in their existing locations. The hybrid script also requires the original Premier Park CSV at repository root and matching model, scaler and metadata in `models/`.
+
+### Latest results (4 December 2026)
+
+- Bexleyheath fresh research run: LSTM wins seven of nine criteria; MAE 0.579 kW, recall 62.5% (110 of 176 breaches).
+- Direct 30-day research: lower MAE than persistence at all nine depots, using 30 overlapping test windows per depot.
+- Premier Park hybrid: two seven-day windows; MAE 8.093 kW versus baseline 6.654 kW. Both missed all three breaches. No 14-day result was saved.
+- Model selection: 48/48 rule tests passed. Capacity planning: 9/9 transformation tests passed. Neither is an end-to-end UI test.
+- Registered depot audit: no saved candidate evaluation found locally; validation remains outstanding.
+
+See [experimental evidence](../README.md) for reproducibility and limitations. Fresh research scores and weights are not automatically deployed.
+
+## Detailed fresh-run evidence
+
+The main experiment uses chronological 70/15/15 partitions and training-only synthetic augmentation. The verification script selects the latest complete run, falling back to archived tables. Supporting modules `validation_common.py` and `validation_metrics.py` must remain beside the scripts. The registered audit requires an authorised organisation's `depot_versions` folder; it reads metadata only. Source-dependent validation scripts may require revision when application logic changes.
+
+### Bexleyheath one-step comparison (5,616 observations; 17 kW threshold)
+
+| Criterion | Persistence | RF | XGBoost | LSTM |
+|---|---:|---:|---:|---:|
+| MAE (kW) | 3.047 | 0.660 | 0.617 | 0.579 |
+| RMSE (kW) | 5.305 | 1.406 | 1.368 | 1.348 |
+| R² | -0.173 | 0.918 | 0.922 | 0.924 |
+| Recall (%) | 22.2 | 60.2 | 58.5 | 62.5 |
+| False alarm ratio (%) | 76.2 | 13.8 | 16.3 | 16.0 |
+| F1 | 0.229 | 0.709 | 0.689 | 0.717 |
+| Balanced accuracy (%) | 59.9 | 80.0 | 79.1 | 81.1 |
+| Peak MAE (kW) | 11.435 | 2.527 | 2.587 | 2.263 |
+| Training seconds | N/A | 5.110 | 0.922 | 186.719 |
+
+RF wins false alarm ratio; XGBoost wins training speed. LSTM TP 110, FP 21, FN 66, TN 5419. These are not recursive 72-hour metrics.
+
+### Direct 30-day research
+
+| Depot | Persistence MAE (kW) | LSTM MAE (kW) |
+|---|---:|---:|
+| Bexleyheath | 3.666 | 2.749 |
+| Camden | 3.048 | 2.573 |
+| Dartford | 7.330 | 4.367 |
+| Islington | 3.365 | 2.938 |
+| Mount Pleasant | 36.383 | 22.972 |
+| Orpington | 2.253 | 2.017 |
+| Premier Park | 6.722 | 5.031 |
+| Victoria | 6.605 | 4.772 |
+| Whitechapel | 6.919 | 5.223 |
+
+30 overlapping windows per depot are not independent months. The first six depots use synthetic augmentation, the last three real training only. No controlled augmentation ablation or full nine-criterion long-term evaluation is established.
+
+### Additional validation
+
+- Hybrid: `experiment_outputs/hybrid_20261204_100450_672243/`. 1,344 intervals, 70 kW threshold. Hybrid/baseline RMSE 13.273/12.122 kW; R² 0.134/0.278; peak MAE 53.444/41.268 kW. Both recall and F1 zero; balanced accuracy 50/48.96%. False alarm ratio undefined/100%; training duration N/A. Hybrid no alerts, baseline 28 false alerts. Provenance assumes saved cutoff matches weights.
+- Model selection: `experiment_outputs/model_selection_20261204_095409_939253/`, including 12 artifact-unavailable cases. Does not test widgets, callbacks or inference.
+- Capacity planning: `experiment_outputs/capacity_planning_20261204_095615_438513/`. At 20 kW capacity, growth increased peak from 18 to 22.5 kW. Combined growth and cap reduced peak to 12 kW but suppressed 133.55 kWh. Shift moved 8.87 kWh outside the evaluated window.
+- Registered audit: no records found; no validation claim.
+
+Preserve historical and fresh runs separately. Results describe tested artifacts, not necessarily current deployed weights.
