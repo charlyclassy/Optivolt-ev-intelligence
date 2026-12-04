@@ -353,6 +353,30 @@ section[data-testid="stSidebar"],
   color: #eef4ff !important;
 }
 
+
+/* Explicit page links (st.page_link), not just automatic stSidebarNav. */
+[data-testid="stSidebar"] :is([data-testid="stPageLink"], [data-testid="stSidebarNav"]) :is([data-testid="stIconMaterial"], [data-testid="stIconEmoji"], .material-symbols-rounded, svg),
+[data-testid="stSidebar"] :is([data-testid="stSidebarCollapseButton"], [data-testid="stWidgetLabel"], [data-testid="stTooltipIcon"]) :is(svg, [data-testid="stIconMaterial"], .material-symbols-rounded) {
+  color: #eaf2ff !important;
+  -webkit-text-fill-color: #eaf2ff !important;
+  opacity: 1 !important;
+}
+[data-testid="stSidebar"] :is([data-testid="stPageLink"], [data-testid="stSidebarNav"]) a:is(:hover, :focus-visible, [aria-current="page"], [aria-selected="true"]) :is(svg, [data-testid="stIconMaterial"], .material-symbols-rounded) {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+[data-testid="stSidebar"] :is([data-testid="stPageLink"], [data-testid="stSidebarNav"], [data-testid="stSidebarCollapseButton"], [data-testid="stWidgetLabel"], [data-testid="stTooltipIcon"]) svg:not([fill="none"]) {
+  fill: currentColor !important;
+}
+[data-testid="stSidebar"] :is([data-testid="stPageLink"], [data-testid="stSidebarNav"], [data-testid="stSidebarCollapseButton"], [data-testid="stWidgetLabel"], [data-testid="stTooltipIcon"]) svg [stroke]:not([stroke="none"]) {
+  stroke: currentColor !important;
+}
+[data-testid="stSidebar"] [data-baseweb="select"] svg {
+  color: #475569 !important;
+  fill: currentColor !important;
+  opacity: 1 !important;
+}
+
 </style>
 """
 
