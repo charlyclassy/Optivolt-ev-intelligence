@@ -1,0 +1,12 @@
+{
+  "depot": "Premier Park",
+  "cutoff": "2022-05-28 00:00:00",
+  "cutoff_source": "saved model metadata; assumes metadata belongs to current weights",
+  "sha256": {
+    "UKPN_OptimisePrime_Premier_Park.csv": "dbc0694cc34c7982b2b1d497c104d9ae649f86382f5df6c5dd64de5b04670db4",
+    "premier_park.keras": "6ad3836c9e453809aebdaf9ee36e6a4df918f179e84ac9d4f0730b90b8948634",
+    "premier_park_scalers.npz": "0399b1f9c4e06bf824dcbd16040f1479e7e0e35fee0c48b0cbc79a166937aa4c",
+    "optivolt_lstm.py": "5a42ec1dc082585f167ed34426f6b61c8a9d9f80fca98a7e98cc83ea2405f356"
+  },
+  "protocol": "non-overlapping fully observed targets; latest-observation hybrid only; peak MAE on actual breach intervals"
+}

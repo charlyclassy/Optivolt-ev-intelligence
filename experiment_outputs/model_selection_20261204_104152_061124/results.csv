@@ -1,0 +1,49 @@
+short_available,long_available,requested_hours,future_date,effective_hours,expected,actual,rule_pass,artifact_ready
+False,False,2,False,2,LSTM 1,LSTM 1,True,False
+False,False,2,True,2,LSTM 1,LSTM 1,True,False
+False,False,24,False,24,LSTM 1,LSTM 1,True,False
+False,False,24,True,24,LSTM 1,LSTM 1,True,False
+False,False,72,False,72,LSTM 1,LSTM 1,True,False
+False,False,72,True,72,LSTM 1,LSTM 1,True,False
+False,False,168,False,168,Hybrid,Hybrid,True,False
+False,False,168,True,168,Hybrid,Hybrid,True,False
+False,False,336,False,336,Hybrid,Hybrid,True,False
+False,False,336,True,336,Hybrid,Hybrid,True,False
+False,False,720,False,720,Hybrid,Hybrid,True,False
+False,False,720,True,720,Hybrid,Hybrid,True,False
+False,True,2,False,720,LSTM 2,LSTM 2,True,True
+False,True,2,True,720,LSTM 2,LSTM 2,True,True
+False,True,24,False,720,LSTM 2,LSTM 2,True,True
+False,True,24,True,720,LSTM 2,LSTM 2,True,True
+False,True,72,False,720,LSTM 2,LSTM 2,True,True
+False,True,72,True,720,LSTM 2,LSTM 2,True,True
+False,True,168,False,720,LSTM 2,LSTM 2,True,True
+False,True,168,True,720,LSTM 2,LSTM 2,True,True
+False,True,336,False,720,LSTM 2,LSTM 2,True,True
+False,True,336,True,720,LSTM 2,LSTM 2,True,True
+False,True,720,False,720,LSTM 2,LSTM 2,True,True
+False,True,720,True,720,LSTM 2,LSTM 2,True,True
+True,False,2,False,2,LSTM 1,LSTM 1,True,True
+True,False,2,True,2,LSTM 1,LSTM 1,True,True
+True,False,24,False,24,LSTM 1,LSTM 1,True,True
+True,False,24,True,24,LSTM 1,LSTM 1,True,True
+True,False,72,False,72,LSTM 1,LSTM 1,True,True
+True,False,72,True,72,LSTM 1,LSTM 1,True,True
+True,False,168,False,168,Hybrid,Hybrid,True,True
+True,False,168,True,168,Hybrid,Hybrid,True,True
+True,False,336,False,336,Hybrid,Hybrid,True,True
+True,False,336,True,336,Hybrid,Hybrid,True,True
+True,False,720,False,720,Hybrid,Hybrid,True,True
+True,False,720,True,720,Hybrid,Hybrid,True,True
+True,True,2,False,2,LSTM 1,LSTM 1,True,True
+True,True,2,True,2,LSTM 1,LSTM 1,True,True
+True,True,24,False,24,LSTM 1,LSTM 1,True,True
+True,True,24,True,24,LSTM 1,LSTM 1,True,True
+True,True,72,False,72,LSTM 1,LSTM 1,True,True
+True,True,72,True,72,LSTM 1,LSTM 1,True,True
+True,True,168,False,168,Hybrid,Hybrid,True,True
+True,True,168,True,168,Hybrid,Hybrid,True,True
+True,True,336,False,336,Hybrid,Hybrid,True,True
+True,True,336,True,336,Hybrid,Hybrid,True,True
+True,True,720,False,720,LSTM 2,LSTM 2,True,True
+True,True,720,True,720,Hybrid,Hybrid,True,True
