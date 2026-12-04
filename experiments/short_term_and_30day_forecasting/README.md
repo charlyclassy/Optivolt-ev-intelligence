@@ -36,3 +36,17 @@ python optivolt_experiment.py --archive /path/to/30days.zip --output rerun_outpu
 The input ZIP must contain `30days/UKPN_OptimisePrime_*.csv` for all nine depots; it is not included in this experiment subfolder. The script defaults to Keras with the torch backend, seed 42, 25 short-term epochs and 20 long-term epochs. `--no-augment-long` disables long-term synthetic augmentation. Use a separate output directory to preserve original evidence. Training results may vary by environment. This documentation update did not execute training.
 
 Saved evidence: `tables/`, `figures/`, and the archived engineering report. The report and original figures are retained unchanged; they describe the archived experiment, not necessarily the latest portal implementation.
+
+
+## VS Code execution update
+Open the Python script and choose Run Python File (or Ctrl+F5). No arguments required. `verify_forecasting_results.py` in the forecasting folder recalculates archived augmented results (5,616 rows), not the original portal comparison. `optivolt_experiment.py` performs fresh experimental training using the bundled sibling capacity-risk data folder; it is not a deployed-model audit. Direct 30-day target windows now cannot cross split boundaries; results may differ or training may stop if a split is insufficient. Persistence training duration is not applicable. The historical risk training script remains a separate classifier, not portal LSTM 2. Fresh training defaults to TensorFlow-backed Keras and saves in timestamped `new_runs` folders. Verification scripts do not retrain. No hybrid or registered-model backtest is claimed by these historical scripts.
+
+## Additional current-application validation scripts
+Open each file in VS Code and use Run Python File or Ctrl+F5. No terminal arguments or launcher required. Outputs are timestamped under repository `experiment_outputs/`.
+
+- `hybrid_forecasting_experiment.py`: Premier Park, 7/14-day latest-observation backtest using the actual repository hybrid and recursive functions, saved scalers and recorded holdout cutoff. Requires TensorFlow and matching model metadata. Complete observed target windows only; no training. If no windows qualify, no metrics are claimed. Training duration is unavailable; peak MAE is on actual breach intervals.
+- `registered_depot_evaluation.py`: choose your authorised organisation's `depot_versions` directory in the graphical picker. Audits saved candidate/baseline metadata, not a new inference experiment. Missing metrics remain blank; outputs may contain private depot names.
+- `model_selection_validation.py`: evaluates actual source decision expressions for automatic selection against 48 expected cases, including missing artifacts. Does not test UI callbacks or inference.
+- `capacity_planning_validation.py`: executes the current source transformation block against nine deterministic fixtures, including energy shifted beyond the horizon and capped energy. Summaries are independently calculated; not a UI test or historical accuracy study.
+
+The two functional scripts intentionally fail if the expected source structure changes. Tested against the supplied 3 December 2026 source snapshots: 48/48 selection cases and 9/9 scenario cases passed. Hybrid inference and graphical file selection require local testing. No production model or application file is changed.

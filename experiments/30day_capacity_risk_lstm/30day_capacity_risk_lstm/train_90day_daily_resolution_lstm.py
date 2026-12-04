@@ -182,11 +182,11 @@ if __name__ == '__main__':
 # The 17 kW threshold is an illustrative planning threshold, NOT a verified
 # physical connection limit. A 90-day history predicts four future risk blocks.
 ROOT=Path(__file__).resolve().parent/'data' 
-OUT=Path(__file__).resolve().parent/'rerun_outputs'
+OUT=Path(__file__).resolve().parent/'new_runs'/time.strftime('%Y%m%d_%H%M%S')
 OUT.mkdir(parents=True,exist_ok=True)
 DEPOTS=['Bexleyheath','Camden','Dartford','Islington','Mount Pleasant','Orpington','Premier Park','Victoria','Whitechapel']
 CAP=17.;LB=90;H=30;BLOCKS=[(0,7),(7,14),(14,21),(21,30)];SEED=2032
-random.seed(SEED);np.random.seed(SEED);keras.utils.set_random_seed(SEED)
+
 
 # =============================================================================
 # STEP 02 — LOAD THE ORIGINAL NINE DEPOT DEMAND DATASETS
@@ -194,13 +194,15 @@ random.seed(SEED);np.random.seed(SEED);keras.utils.set_random_seed(SEED)
 # The following training and evaluation procedure is retained from the original
 # capacity-risk experiment. Each CSV must contain timestamp and demand_kw.
 import os
-os.environ['KERAS_BACKEND']='torch'
+os.environ.setdefault('KERAS_BACKEND','tensorflow')
 os.environ['OMP_NUM_THREADS']='3'
-import sys,json,random
+import sys,json,random,time
 from pathlib import Path
 import numpy as np,pandas as pd
 import keras
 from keras import layers,ops
+random.seed(SEED);np.random.seed(SEED);keras.utils.set_random_seed(SEED)
+print("STEP 01–03 — Configuration, loading and cleaning historical data", flush=True)
 # The loader reads each original CSV. The cleaning and audit operations in
 # STEP 03 are applied before any train/validation/test boundaries are set.
 def load_days(csv_path):
@@ -239,6 +241,7 @@ def load_days(csv_path):
 # cannot cross the boundary between training, validation and test periods.
 Xs=[];Rs=[];Ys=[];Spl=[];Meta=[];Base=[];stats={}
 for depot in DEPOTS:
+    print(f"STEP 04–05 — {depot}: preprocessing, chronological split and features", flush=True)
     arr,dates=load_days(ROOT/f'UKPN_OptimisePrime_{depot.replace(" ","_")}.csv')
     arr=np.asarray(arr,dtype=np.float32);dates=pd.DatetimeIndex(dates)
     # STEP 04 — CHRONOLOGICAL SPLITTING BY DAY (NO RANDOM SHUFFLING)
@@ -287,6 +290,7 @@ masks={s:S==s for s in ('train','validation','test')}
 # STEP 06 — STANDARDISE INPUTS USING TRAINING WINDOWS ONLY
 # =============================================================================
 # Validation and held-out test examples are never used to fit scalers.
+print('STEP 06 — Training-only scaling; window counts:', {k:int(v.sum()) for k,v in masks.items()}, flush=True)
 xm=X[masks['train']].mean((0,1));xs=np.maximum(X[masks['train']].std((0,1)),.01)
 rm=R[masks['train']].mean(0);rs=np.maximum(R[masks['train']].std(0),.01)
 X=(X-xm)/xs;R=(R-rm)/rs
@@ -307,6 +311,7 @@ z=layers.Dropout(.10)(z);output=layers.Dense(4,activation='sigmoid')(z)
 model=keras.Model([inputs,ri],output)
 model.compile(optimizer=keras.optimizers.Adam(.0008),loss=loss)
 cb=[keras.callbacks.EarlyStopping(monitor='val_loss',patience=4,restore_best_weights=True)]
+print("STEP 07 — Training historical capacity-risk classifier", flush=True)
 history=model.fit([X[masks['train']],R[masks['train']]],Y[masks['train']],
  validation_data=([X[masks['validation']],R[masks['validation']]],Y[masks['validation']]),
  epochs=22,batch_size=128,shuffle=False,verbose=2,callbacks=cb)
@@ -323,6 +328,7 @@ def counts(truth,pred):
      precision=round(tp/(tp+fp),4) if tp+fp else None,
      balanced_accuracy=round((tp/(tp+fn)+tn/(tn+fp))/2,4) if tp+fn and tn+fp else None,
      f1=round(2*tp/(2*tp+fp+fn),4) if 2*tp+fp+fn else None)
+print("STEP 08 — Validation-only warning cutoff", flush=True)
 rank=[(float(t),counts(Y[masks['validation']],pv>=t)) for t in np.arange(.20,.851,.025)]
 cutoff,vm=max(rank,key=lambda r:(r[1]['balanced_accuracy'] if r[1]['balanced_accuracy'] is not None else -1,r[1]['f1'] or -1,-r[1]['FP']))
 # =============================================================================
@@ -343,6 +349,7 @@ comparison={'model':'Shared nine-depot 90-day DAILY-resolution LSTM with recent 
  'previous_week_rule':counts(Y[masks['test']],B[masks['test']])},
  'caveat':'Exploratory, previously examined test periods; 36 forecast block outcomes mostly positive and not independent; common illustrative threshold, not true depot limits. Model predicts weekly exceedance risk not 15-min forecast.',
  'training_epochs':len(history.history['loss'])}
+print("STEP 09–10 — Held-out evaluation and export", flush=True)
 rows=[]
 for gi,li in zip(first_idx,first_local):
     for j,(a,b) in enumerate(BLOCKS):
@@ -366,4 +373,5 @@ print('RESULT',json.dumps(comparison,indent=2))
 # =============================================================================
 # Use new predictions for new training runs; figures-only uses stored results.
 # Export Figures 7.8 and 7.9 from the current run's held-out predictions.
+print("STEP 11 — Generating report figures", flush=True)
 generate_report_figures(OUT / "heldout_comparison.csv", OUT / "report_figures")

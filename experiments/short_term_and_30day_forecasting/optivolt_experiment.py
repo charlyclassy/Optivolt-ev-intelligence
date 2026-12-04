@@ -26,7 +26,7 @@ import time
 import zipfile
 from pathlib import Path
 
-os.environ.setdefault('KERAS_BACKEND', 'torch')
+os.environ.setdefault('KERAS_BACKEND', 'tensorflow')
 import numpy as np
 import pandas as pd
 import matplotlib
@@ -227,6 +227,7 @@ def train_short_term(series, synthetic_profiles, synthetic_dates, epochs, tables
                                 subsample=.9,colsample_bytree=.9,n_jobs=4,
                                 objective='reg:squarederror',random_state=SEED),'xgboost_kw')]:
         tic=time.monotonic()
+        print(f"Training {name} on {len(train_features):,} feature rows", flush=True)
         model.fit(train_features,train_target)
         fit_speeds[name]=time.monotonic()-tic
         result[col]=np.maximum(0,model.predict(test[FEATURES]))
@@ -330,7 +331,7 @@ def calculate_metrics(pred, training_times, cap, tables):
             'ActualPeakIntervals': peak_count,
             'PredictedAlerts': alert_count,
             'TN': int(tn), 'FP': int(fp), 'FN': int(fn), 'TP': int(tp),
-            'TrainingSeconds': float(training_times.get(name, 0.0)),
+            'TrainingSeconds': float(training_times.get(name, np.nan)),
         })
     frame = pd.DataFrame(metrics)
     frame.to_csv(tables / 'short_term_model_comparison.csv', index=False)
@@ -871,7 +872,8 @@ def train_30day_depot(depot,series,epochs,batch_size,augmented,tables,figdir,com
     days,dates=longest_complete_block(series,minimum_days=180)
     x,y,ends=long_windows(days)
     train_cut=int(len(days)*.70);val_cut=int(len(days)*.85)
-    tr=ends<train_cut; va=(ends>=train_cut)&(ends<val_cut);te=ends>=val_cut
+    starts=ends-OUTPUT_DAYS+1
+    tr=ends<train_cut; va=(starts>=train_cut)&(ends<val_cut);te=starts>=val_cut
     if min(tr.sum(),va.sum(),te.sum())<1:raise ValueError(f'{depot}: insufficient split windows')
     mean=float(days[:train_cut].mean());std=max(float(days[:train_cut].std()),1e-6)
     xtr,ytr=x[tr],y[tr];synthetic_count=0
@@ -1011,11 +1013,39 @@ def find_dataset_archive():
     return valid[0]
 
 
+def load_experiment_data(archive=None):
+    if archive is not None:
+        with zipfile.ZipFile(archive) as z:
+            return {d:read_real(z,d) for d in DEPOTS}, archive
+    roots = [p for p in Path(__file__).resolve().parents if (p/'data'/'processed'/'depot_demand.csv').is_file()]
+    if roots:
+        path=roots[0]/'data'/'processed'/'depot_demand.csv'
+        df=pd.read_csv(path)
+        required={'timestamp','depot_id','demand_kw'}
+        if not required.issubset(df.columns):
+            raise ValueError(f'{path}: missing columns {required-set(df.columns)}')
+        real={}
+        for depot in DEPOTS:
+            part=df.loc[df.depot_id.astype(str).str.strip().str.casefold()==depot.casefold()].copy()
+            if part.empty: raise ValueError(f'{path}: missing depot {depot}')
+            part['timestamp']=pd.to_datetime(part.timestamp,errors='coerce')
+            part['demand_kw']=pd.to_numeric(part.demand_kw,errors='coerce')
+            # Match the archived experiment's numeric-reading policy, including observed=0.
+            series=part.dropna(subset=['timestamp']).drop_duplicates('timestamp',keep='last').set_index('timestamp').sort_index().demand_kw.resample('15min').mean()
+            if not series.notna().any(): raise ValueError(f'{depot}: no valid readings')
+            real[depot]=series
+            print(f'{depot}: {series.notna().sum():,} numeric intervals',flush=True)
+        return real,path
+    archive=find_dataset_archive()
+    with zipfile.ZipFile(archive) as z:
+        return {d:read_real(z,d) for d in DEPOTS},archive
+
+
 def main():
     p=argparse.ArgumentParser(description='Single-script Optivolt forecasting experiment')
     p.add_argument('--archive',type=Path,default=None,
                    help='Optional ZIP archive; automatically detected if omitted')
-    p.add_argument('--output',type=Path,default=Path('optivolt_output'))
+    p.add_argument('--output',type=Path,default=Path(__file__).resolve().parent/'new_runs'/time.strftime('%Y%m%d_%H%M%S'))
     p.add_argument('--epochs-short',type=int,default=25)
     p.add_argument('--epochs-long',type=int,default=20)
     p.add_argument('--batch-size',type=int,default=16)
@@ -1028,38 +1058,47 @@ def main():
     p.add_argument('--max-long-lstm-windows',type=int,default=0,help='Optional quick-test sampling; 0 trains on all available windows')
     p.add_argument('--no-augment-long',action='store_true',help='Train 30-day models on real-only data')
     args=p.parse_args()
-    if args.archive is None:
-        args.archive = find_dataset_archive()
-    print(f'Using dataset archive: {args.archive}', flush=True)
+    print('STEP 01 — Configuration: fresh experimental training, not deployed model evaluation', flush=True)
+    print('STEP 02 — Load original depot datasets', flush=True)
     random.seed(SEED);np.random.seed(SEED)
     figures=args.output/'figures';tables=args.output/'tables'
+    real, source = load_experiment_data(args.archive)
+    print(f'Using historical dataset: {source}', flush=True)
     figures.mkdir(parents=True,exist_ok=True);tables.mkdir(parents=True,exist_ok=True)
-    with zipfile.ZipFile(args.archive) as z:
-        real={depot:read_real(z,depot) for depot in DEPOTS}
+    (tables/'input_source.txt').write_text(str(source), encoding='utf-8')
+    print("STEP 03 — Preprocessing and data quality audit", flush=True)
     audit_datasets(real,tables)
-    print('Loaded nine original depot datasets.')
+    print('Loaded nine depot historical series.')
+    print('STEP 04–06 — Chronological splitting and training-only synthetic profiles', flush=True)
     s=real['Bexleyheath']
     days,dates=longest_complete_block(s,minimum_days=180)
     train_cut=int(len(days)*.70)
     syn,syn_dates=make_synthetic_days(days[:train_cut],dates[:train_cut])
     comp=[];synthetic_compatibility(days[:train_cut],syn,'Bexleyheath',tables,comp)
     # Short-horizon training and evaluation use Bexleyheath.
+    print("STEP 07–09 — Causal features, sequences and model training", flush=True)
     predictions,importance,times,model,mu,sd,tr,va=train_short_term(
         s,syn,syn_dates,args.epochs_short,tables,figures,args.capacity_kw,args.max_short_lstm_windows)
+    print("STEP 10 — Nine-criteria held-out evaluation", flush=True)
     metrics=calculate_metrics(predictions,times,args.capacity_kw,tables)
+    print(metrics.to_string(index=False), flush=True)
+    print("STEP 11–14 — Comparison plots and diagnostics", flush=True)
     plot_history(s,tr,va,figures)
     plot_comparison(metrics,figures,tables)
     plot_prediction_diagnostics(predictions,figures,args.capacity_kw)
     plot_24hour_absolute_error(predictions,figures,tables)
     plot_historical_accuracy(predictions,figures,tables,args.accuracy_tolerance_kw)
     plot_importances_confusion(predictions,importance,args.capacity_kw,figures)
+    print("STEP 15 — Recursive future forecast (not held-out evaluation)", flush=True)
     recursive_24hour(s,model,mu,sd,figures,tables)
     print('Short-term evaluation complete.\n',metrics[['Model','MAE_kW','RMSE_kW','R2']].to_string(index=False))
+    print("STEP 16–18 — Direct 30-day windows, non-crossing target splits and training", flush=True)
     long_rows=[]
     for depot in args.long_depots:
         print(f'\nTraining direct 30-day LSTM: {depot}')
         long_rows.append(train_30day_depot(depot,real[depot],args.epochs_long,
             args.batch_size,not args.no_augment_long,tables,figures,comp,args.max_long_lstm_windows,args.accuracy_tolerance_kw))
+    print("STEP 19–20 — Summary and export", flush=True)
     plot_long_summary(long_rows,comp,tables,figures)
     print('\nCompleted. Figures:',figures,'\nResult tables:',tables)
 

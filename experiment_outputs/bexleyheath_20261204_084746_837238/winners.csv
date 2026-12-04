@@ -1,0 +1,10 @@
+criterion,winner
+MAE_kW,LSTM
+RMSE_kW,LSTM
+R2,LSTM
+Breach_Recall,LSTM
+False_Alarm_Ratio,Random Forest
+F1,LSTM
+Balanced_Accuracy,LSTM
+PeakDemandMAE_kW,LSTM
+Training_Time_Seconds,XGBoost

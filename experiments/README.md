@@ -18,3 +18,9 @@ The nine criteria are MAE, RMSE, R², breach recall, false alarm ratio, F1, bala
 ## Outstanding validation
 
 The archive does not independently validate 72-hour recursive performance for every active model, 7/14-day hybrid forecasts, current registered depot versions, fleet scenarios, alert/report consistency, account persistence or navigation. The portal's saved-model evaluation and runtime metadata should be used separately. A new experiment would require the exact current model artefacts, data, splits and thresholds. No new training or evaluation is claimed by this documentation update.
+
+
+## VS Code execution update
+Open the Python script and choose Run Python File (or Ctrl+F5). No arguments required. `verify_forecasting_results.py` in the forecasting folder recalculates archived augmented results (5,616 rows), not the original portal comparison. `optivolt_experiment.py` performs fresh experimental training using the bundled sibling capacity-risk data folder; it is not a deployed-model audit. Direct 30-day target windows now cannot cross split boundaries; results may differ or training may stop if a split is insufficient. Persistence training duration is not applicable. The historical risk training script remains a separate classifier, not portal LSTM 2. Fresh training defaults to TensorFlow-backed Keras and saves in timestamped `new_runs` folders. Verification scripts do not retrain. No hybrid or registered-model backtest is claimed by these historical scripts.
+
+Additional standalone validation scripts are in `short_term_and_30day_forecasting/`; see its README for scope, prerequisites and limitations. Run directly in VS Code. These complement rather than replace the archived experiments.
