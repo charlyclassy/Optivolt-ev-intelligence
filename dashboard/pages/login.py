@@ -65,6 +65,9 @@ html body .st-key-auth_form [data-testid="stFormSubmitButton"] button :is(p,span
   font-weight:800!important;
   opacity:1!important;
 }
+section[data-testid="stMain"] .st-key-auth_brand {background:linear-gradient(150deg,#10264c,#3730a3)!important; border-radius:26px!important;padding:36px!important;}
+section[data-testid="stMain"] .st-key-auth_brand [data-testid="stMarkdownContainer"] * {color:#fff!important;-webkit-text-fill-color:#fff!important;}
+section[data-testid="stMain"] .st-key-auth_form [data-testid="stFormSubmitButton"] button * {color:#fff!important;-webkit-text-fill-color:#fff!important;}
 </style>
 """
 POINTS = [
@@ -98,10 +101,8 @@ def _sign_in_user(user: dict) -> None:
     """
     st.session_state["user"] = user
     st.session_state.pop("public_view", None)
-    # Authentication changes the registered st.navigation() page set.
-    # Returning to the main script clears the old /sign-in or
-    # /create-account route before the authenticated navigation is built.
-    st.rerun()
+    st.switch_page(st.session_state["_public_nav_pages"]["landing"])
+
 
 
 def _brand_panel() -> None:
