@@ -2,6 +2,10 @@
 
 Optivolt is a Python and Streamlit application for electric vehicle (EV) depot electricity-demand forecasting, grid-capacity assessment and fleet electrification planning. Developed as an applied machine-learning project for End-Point Assessment (EPA), it combines historical demand analysis, depot-specific LSTM models, model lifecycle management and interactive decision support. It is a research and demonstration system, not a certified operational grid-control platform.
 
+## Live application
+
+[Launch Optivolt EV Intelligence](https://optivolt-ev-intelligence-mndvjjsaebdeycxfxjfjgc.streamlit.app/)
+
 ## Objectives
 
 - Analyse quarter-hourly depot electricity demand and data quality.
@@ -95,7 +99,7 @@ python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
-Use the Python version supported by the repository dependencies. Keep datasets, saved model artefacts and configuration in their expected locations. Configure any required secrets privately; never commit credentials. On Streamlit Community Cloud select the current repository, branch and `app.py` entry point. Use the current deployment URL from the dashboard; old URLs have intentionally been omitted following the repository rename.
+Use the Python version supported by the repository dependencies. Keep datasets, saved model artefacts and configuration in their expected locations. Configure any required secrets privately; never commit credentials. On Streamlit Community Cloud select the current repository, branch and `app.py` entry point. The current deployment link is provided in the Live application section above.
 
 ## Limitations and future work
 
