@@ -24,154 +24,156 @@ from dashboard.pages import (alerts, depots, history, landing, live_forecast, lo
 ICON = str(config.ASSETS_DIR / "icon.svg")
 st.set_page_config(page_title=config.PRODUCT_NAME, page_icon=ICON, layout="wide", initial_sidebar_state="expanded")
 ui.inject_css()
-st.markdown("""<style>
-.ov-eyebrow{font-size:.78rem;font-weight:750;letter-spacing:.12em;color:#4f46e5;margin-bottom:.3rem}
-[data-testid="stMetric"]{background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;
-  padding:14px 16px;box-shadow:0 4px 14px rgba(15,23,42,.035)}
-[data-testid="stSidebarNav"] a{border-radius:9px}
+if st.session_state.get("user"):
+    st.markdown("""<style>
+    .ov-eyebrow{font-size:.78rem;font-weight:750;letter-spacing:.12em;color:#4f46e5;margin-bottom:.3rem}
+    [data-testid="stMetric"]{background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;
+      padding:14px 16px;box-shadow:0 4px 14px rgba(15,23,42,.035)}
+    [data-testid="stSidebarNav"] a{border-radius:9px}
+    
+    /* Accessible controls throughout the main dashboard, including Model Version Control.
+       Override theme styles on nested Streamlit button text and disabled controls. */
+    section[data-testid="stMain"] [data-testid="stButton"] button:not([kind="primary"]):not([data-testid="stBaseButton-primary"]),
+    section[data-testid="stMain"] [data-testid="stDownloadButton"] button:not([kind="primary"]) {
+      background:#F1F5F9 !important; border:1px solid #94A3B8 !important;
+      color:#102B50 !important; -webkit-text-fill-color:#102B50 !important;
+      font-weight:700 !important;
+    }
+    section[data-testid="stMain"] [data-testid="stButton"] button:not([kind="primary"]) *,
+    section[data-testid="stMain"] [data-testid="stDownloadButton"] button:not([kind="primary"]) * {
+      color:#102B50 !important; -webkit-text-fill-color:#102B50 !important;
+      opacity:1 !important;
+    }
+    section[data-testid="stMain"] [data-testid="stButton"] button:disabled,
+    section[data-testid="stMain"] [data-testid="stDownloadButton"] button:disabled {
+      background:#E2E8F0 !important; border-color:#94A3B8 !important;
+      color:#334155 !important; -webkit-text-fill-color:#334155 !important;
+      opacity:1 !important; cursor:not-allowed !important;
+    }
+    section[data-testid="stMain"] [data-testid="stButton"] button:disabled *,
+    section[data-testid="stMain"] [data-testid="stDownloadButton"] button:disabled * {
+      color:#334155 !important; -webkit-text-fill-color:#334155 !important;
+      opacity:1 !important;
+    }
+    section[data-testid="stMain"] [data-testid="stButton"] button:not(:disabled):hover {
+      border-color:#087F8C !important;
+    }
+    
+    
+    
+    /* Readable disabled controls. These declarations override the Streamlit theme
+       while preserving each button's disabled state and its original behaviour. */
+    [data-testid="stAppViewContainer"] button:disabled,
+    [data-testid="stAppViewContainer"] button[aria-disabled="true"] {
+      background: #cbd5e1 !important;
+      background-image: none !important;
+      border: 1px solid #64748b !important;
+      color: #1e293b !important;
+      -webkit-text-fill-color: #1e293b !important;
+      opacity: 1 !important;
+      filter: none !important;
+      text-shadow: none !important;
+      cursor: not-allowed !important;
+    }
+    [data-testid="stAppViewContainer"] button:disabled *,
+    [data-testid="stAppViewContainer"] button[aria-disabled="true"] * {
+      color: #1e293b !important;
+      -webkit-text-fill-color: #1e293b !important;
+      opacity: 1 !important;
+      filter: none !important;
+      text-shadow: none !important;
+    }
+    
+    /* Optivolt nine-depot performance: explicit visual hierarchy, without replacing widgets. */
+    .ov-perf-eyebrow {color:#2563eb;font-size:.77rem;font-weight:800;letter-spacing:.11em;margin:.25rem 0 .55rem;}
+    .ov-perf-title {color:#102a56;font-size:clamp(1.85rem,2.7vw,2.8rem);font-weight:800;letter-spacing:-.035em;line-height:1.17;margin:0 0 .55rem;}
+    .ov-perf-title span {color:#2563eb;}
+    .ov-perf-subtitle {color:#61728a;font-size:1rem;margin:0 0 1.1rem;}
+    .ov-perf-section {color:#123665;font-size:1.38rem;font-weight:800;letter-spacing:-.02em;margin:1.5rem 0 .8rem;padding-bottom:.55rem;border-bottom:2px solid #dbeafe;}
+    .ov-perf-section span {color:#2563eb;}
+    .ov-perf-table-title {font-size:1.05rem;color:#1d4ed8;font-weight:750;margin:1.3rem 0 .65rem;}
+    .ov-perf-intro {color:#40516d;margin:.2rem 0 1rem;font-size:.98rem;}
+    .ov-perf-glossary {display:grid;grid-template-columns:repeat(auto-fit,minmax(245px,1fr));gap:0 1.4rem;margin-bottom:1.3rem;}
+    .ov-perf-glossary > div {display:flex;flex-direction:column;gap:5px;padding:13px 4px 13px 12px;border-bottom:1px solid #dbe5f3;border-left:3px solid #3b82f6; margin-bottom:10px;}
+    .ov-perf-glossary strong {color:#1d4ed8;font-size:.96rem;}
+    .ov-perf-glossary span {color:#475569;font-size:.9rem;line-height:1.45;}
+    .st-key-ov_perf_inventory_kpis [data-testid="stMetric"],
+    .st-key-ov_perf_result_kpis [data-testid="stMetric"] {border:1px solid #dbeafe !important;border-top:4px solid #2563eb !important;border-radius:13px !important;box-shadow:0 4px 18px rgba(37,99,235,.065) !important;padding:18px 20px !important;}
+    .st-key-ov_perf_inventory_kpis [data-testid="stMetricLabel"],
+    .st-key-ov_perf_result_kpis [data-testid="stMetricLabel"] {color:#1d4ed8 !important;font-weight:750 !important;}
+    .st-key-ov_perf_inventory_kpis [data-testid="stMetricValue"],
+    .st-key-ov_perf_result_kpis [data-testid="stMetricValue"] {color:#102a56 !important;}
+    
+    /* Primary actions: ensure readable white labels in all nested button nodes. */
+    .stButton button[kind="primary"]:not(:disabled),
+    .stButton button[data-testid="stBaseButton-primary"]:not(:disabled),
+    .stFormSubmitButton button[kind="primary"]:not(:disabled) { color:#fff !important; font-weight:750 !important; }
+    .stButton button[kind="primary"]:not(:disabled) *,
+    .stButton button[data-testid="stBaseButton-primary"]:not(:disabled) *,
+    .stFormSubmitButton button[kind="primary"]:not(:disabled) * { color:#fff !important; -webkit-text-fill-color:#fff !important; }
+    /* Compact spacing without hiding controls. */
+    section[data-testid="stMain"] [data-testid="stVerticalBlock"] { gap:.48rem !important; }
+    section[data-testid="stMain"] [data-testid="stMarkdownContainer"] h2,
+    section[data-testid="stMain"] [data-testid="stMarkdownContainer"] h3 { margin-block:.4rem .22rem !important; }
+    
+    /* Optivolt dashboard: clear blue hierarchy on the full main canvas. */
+    section[data-testid="stMain"] {
+      background: linear-gradient(140deg, #eef5ff 0%, #f7faff 23%, #ffffff 66%) !important;
+    }
+    section[data-testid="stMain"] h1 { color:#102a56 !important; font-weight:800 !important; letter-spacing:-.035em; }
+    section[data-testid="stMain"] h2,
+    section[data-testid="stMain"] h3 { color:#17427a !important; font-weight:750 !important; }
+    section[data-testid="stMain"] [data-testid="stMetric"] {
+      background:linear-gradient(155deg, #ffffff 0%, #f0f6ff 100%) !important;
+      border:1px solid #d7e7ff !important;
+      border-top:4px solid #2563eb !important;
+      border-radius:16px !important;
+      box-shadow:0 8px 24px rgba(23,74,137,.085) !important;
+      padding:16px 18px !important;
+    }
+    section[data-testid="stMain"] [data-testid="stMetricLabel"] {color:#1d4ed8 !important;font-weight:750 !important;}
+    section[data-testid="stMain"] [data-testid="stMetricValue"] {color:#142a4e !important;font-weight:750 !important;}
+    section[data-testid="stMain"] [data-testid="stPlotlyChart"] {
+      border:1px solid #d8e6fb; border-radius:18px; background:#fff;
+      box-shadow:0 8px 22px rgba(25,67,125,.055); overflow:hidden;
+    }
+    section[data-testid="stMain"] [data-testid="stDataFrame"] {
+      border:1px solid #d8e6fb; border-radius:12px;
+    }
+    .ov-forecast-banner {
+      background:linear-gradient(112deg,#10264d 0%,#1c3a78 60%,#274ba0 100%);
+      color:#fff; border-radius:20px; padding:22px 26px; margin:12px 0 20px;
+      box-shadow:0 14px 30px rgba(17,46,102,.16);
+      display:flex; flex-direction:column; gap:7px;
+    }
+    .ov-forecast-banner .ov-forecast-eyebrow {color:#93c5fd;font-size:.75rem;letter-spacing:.12em;font-weight:800;}
+    .ov-forecast-banner strong {font-size:clamp(1.4rem,2.2vw,2rem);font-weight:800;line-height:1.15;}
+    .ov-forecast-banner > span:last-child {color:#dbeafe;font-size:.94rem;line-height:1.45;}
+    @media(max-width:800px){.ov-forecast-banner{padding:18px 18px;}}
+    
+    /* Readable operational captions and section labels. */
+    section[data-testid="stMain"] [data-testid="stCaptionContainer"],
+    section[data-testid="stMain"] [data-testid="stCaptionContainer"] p,
+    section[data-testid="stMain"] .stCaption { color:#334155 !important; opacity:1 !important; }
+    .ov-forecast-banner strong, .ov-forecast-banner h1,
+    .ov-forecast-banner h2 { color:#FFFFFF !important; }
+    
+    
+    /* Full width authenticated content: no 1400px cap and no large vacant right gutter. */
+    [data-testid="stMainBlockContainer"],
+    [data-testid="stMain"] .block-container,
+    section.main .block-container {
+      width: 100% !important;
+      max-width: none !important;
+      padding-left: clamp(1rem, 2.25vw, 2.5rem) !important;
+      padding-right: clamp(1rem, 2.25vw, 2.5rem) !important;
+    }
+    [data-testid="stMainBlockContainer"] > div {max-width: none !important;}
+    [data-testid="stMetric"] {height:100%;}
+    @media(max-width:850px){[data-testid="stMain"] .block-container{padding-left:1rem!important;padding-right:1rem!important;}}
+    
+    </style>""", unsafe_allow_html=True)
 
-/* Accessible controls throughout the main dashboard, including Model Version Control.
-   Override theme styles on nested Streamlit button text and disabled controls. */
-section[data-testid="stMain"] [data-testid="stButton"] button:not([kind="primary"]):not([data-testid="stBaseButton-primary"]),
-section[data-testid="stMain"] [data-testid="stDownloadButton"] button:not([kind="primary"]) {
-  background:#F1F5F9 !important; border:1px solid #94A3B8 !important;
-  color:#102B50 !important; -webkit-text-fill-color:#102B50 !important;
-  font-weight:700 !important;
-}
-section[data-testid="stMain"] [data-testid="stButton"] button:not([kind="primary"]) *,
-section[data-testid="stMain"] [data-testid="stDownloadButton"] button:not([kind="primary"]) * {
-  color:#102B50 !important; -webkit-text-fill-color:#102B50 !important;
-  opacity:1 !important;
-}
-section[data-testid="stMain"] [data-testid="stButton"] button:disabled,
-section[data-testid="stMain"] [data-testid="stDownloadButton"] button:disabled {
-  background:#E2E8F0 !important; border-color:#94A3B8 !important;
-  color:#334155 !important; -webkit-text-fill-color:#334155 !important;
-  opacity:1 !important; cursor:not-allowed !important;
-}
-section[data-testid="stMain"] [data-testid="stButton"] button:disabled *,
-section[data-testid="stMain"] [data-testid="stDownloadButton"] button:disabled * {
-  color:#334155 !important; -webkit-text-fill-color:#334155 !important;
-  opacity:1 !important;
-}
-section[data-testid="stMain"] [data-testid="stButton"] button:not(:disabled):hover {
-  border-color:#087F8C !important;
-}
-
-
-
-/* Readable disabled controls. These declarations override the Streamlit theme
-   while preserving each button's disabled state and its original behaviour. */
-[data-testid="stAppViewContainer"] button:disabled,
-[data-testid="stAppViewContainer"] button[aria-disabled="true"] {
-  background: #cbd5e1 !important;
-  background-image: none !important;
-  border: 1px solid #64748b !important;
-  color: #1e293b !important;
-  -webkit-text-fill-color: #1e293b !important;
-  opacity: 1 !important;
-  filter: none !important;
-  text-shadow: none !important;
-  cursor: not-allowed !important;
-}
-[data-testid="stAppViewContainer"] button:disabled *,
-[data-testid="stAppViewContainer"] button[aria-disabled="true"] * {
-  color: #1e293b !important;
-  -webkit-text-fill-color: #1e293b !important;
-  opacity: 1 !important;
-  filter: none !important;
-  text-shadow: none !important;
-}
-
-/* Optivolt nine-depot performance: explicit visual hierarchy, without replacing widgets. */
-.ov-perf-eyebrow {color:#2563eb;font-size:.77rem;font-weight:800;letter-spacing:.11em;margin:.25rem 0 .55rem;}
-.ov-perf-title {color:#102a56;font-size:clamp(1.85rem,2.7vw,2.8rem);font-weight:800;letter-spacing:-.035em;line-height:1.17;margin:0 0 .55rem;}
-.ov-perf-title span {color:#2563eb;}
-.ov-perf-subtitle {color:#61728a;font-size:1rem;margin:0 0 1.1rem;}
-.ov-perf-section {color:#123665;font-size:1.38rem;font-weight:800;letter-spacing:-.02em;margin:1.5rem 0 .8rem;padding-bottom:.55rem;border-bottom:2px solid #dbeafe;}
-.ov-perf-section span {color:#2563eb;}
-.ov-perf-table-title {font-size:1.05rem;color:#1d4ed8;font-weight:750;margin:1.3rem 0 .65rem;}
-.ov-perf-intro {color:#40516d;margin:.2rem 0 1rem;font-size:.98rem;}
-.ov-perf-glossary {display:grid;grid-template-columns:repeat(auto-fit,minmax(245px,1fr));gap:0 1.4rem;margin-bottom:1.3rem;}
-.ov-perf-glossary > div {display:flex;flex-direction:column;gap:5px;padding:13px 4px 13px 12px;border-bottom:1px solid #dbe5f3;border-left:3px solid #3b82f6; margin-bottom:10px;}
-.ov-perf-glossary strong {color:#1d4ed8;font-size:.96rem;}
-.ov-perf-glossary span {color:#475569;font-size:.9rem;line-height:1.45;}
-.st-key-ov_perf_inventory_kpis [data-testid="stMetric"],
-.st-key-ov_perf_result_kpis [data-testid="stMetric"] {border:1px solid #dbeafe !important;border-top:4px solid #2563eb !important;border-radius:13px !important;box-shadow:0 4px 18px rgba(37,99,235,.065) !important;padding:18px 20px !important;}
-.st-key-ov_perf_inventory_kpis [data-testid="stMetricLabel"],
-.st-key-ov_perf_result_kpis [data-testid="stMetricLabel"] {color:#1d4ed8 !important;font-weight:750 !important;}
-.st-key-ov_perf_inventory_kpis [data-testid="stMetricValue"],
-.st-key-ov_perf_result_kpis [data-testid="stMetricValue"] {color:#102a56 !important;}
-
-/* Primary actions: ensure readable white labels in all nested button nodes. */
-.stButton button[kind="primary"]:not(:disabled),
-.stButton button[data-testid="stBaseButton-primary"]:not(:disabled),
-.stFormSubmitButton button[kind="primary"]:not(:disabled) { color:#fff !important; font-weight:750 !important; }
-.stButton button[kind="primary"]:not(:disabled) *,
-.stButton button[data-testid="stBaseButton-primary"]:not(:disabled) *,
-.stFormSubmitButton button[kind="primary"]:not(:disabled) * { color:#fff !important; -webkit-text-fill-color:#fff !important; }
-/* Compact spacing without hiding controls. */
-section[data-testid="stMain"] [data-testid="stVerticalBlock"] { gap:.48rem !important; }
-section[data-testid="stMain"] [data-testid="stMarkdownContainer"] h2,
-section[data-testid="stMain"] [data-testid="stMarkdownContainer"] h3 { margin-block:.4rem .22rem !important; }
-
-/* Optivolt dashboard: clear blue hierarchy on the full main canvas. */
-section[data-testid="stMain"] {
-  background: linear-gradient(140deg, #eef5ff 0%, #f7faff 23%, #ffffff 66%) !important;
-}
-section[data-testid="stMain"] h1 { color:#102a56 !important; font-weight:800 !important; letter-spacing:-.035em; }
-section[data-testid="stMain"] h2,
-section[data-testid="stMain"] h3 { color:#17427a !important; font-weight:750 !important; }
-section[data-testid="stMain"] [data-testid="stMetric"] {
-  background:linear-gradient(155deg, #ffffff 0%, #f0f6ff 100%) !important;
-  border:1px solid #d7e7ff !important;
-  border-top:4px solid #2563eb !important;
-  border-radius:16px !important;
-  box-shadow:0 8px 24px rgba(23,74,137,.085) !important;
-  padding:16px 18px !important;
-}
-section[data-testid="stMain"] [data-testid="stMetricLabel"] {color:#1d4ed8 !important;font-weight:750 !important;}
-section[data-testid="stMain"] [data-testid="stMetricValue"] {color:#142a4e !important;font-weight:750 !important;}
-section[data-testid="stMain"] [data-testid="stPlotlyChart"] {
-  border:1px solid #d8e6fb; border-radius:18px; background:#fff;
-  box-shadow:0 8px 22px rgba(25,67,125,.055); overflow:hidden;
-}
-section[data-testid="stMain"] [data-testid="stDataFrame"] {
-  border:1px solid #d8e6fb; border-radius:12px;
-}
-.ov-forecast-banner {
-  background:linear-gradient(112deg,#10264d 0%,#1c3a78 60%,#274ba0 100%);
-  color:#fff; border-radius:20px; padding:22px 26px; margin:12px 0 20px;
-  box-shadow:0 14px 30px rgba(17,46,102,.16);
-  display:flex; flex-direction:column; gap:7px;
-}
-.ov-forecast-banner .ov-forecast-eyebrow {color:#93c5fd;font-size:.75rem;letter-spacing:.12em;font-weight:800;}
-.ov-forecast-banner strong {font-size:clamp(1.4rem,2.2vw,2rem);font-weight:800;line-height:1.15;}
-.ov-forecast-banner > span:last-child {color:#dbeafe;font-size:.94rem;line-height:1.45;}
-@media(max-width:800px){.ov-forecast-banner{padding:18px 18px;}}
-
-/* Readable operational captions and section labels. */
-section[data-testid="stMain"] [data-testid="stCaptionContainer"],
-section[data-testid="stMain"] [data-testid="stCaptionContainer"] p,
-section[data-testid="stMain"] .stCaption { color:#334155 !important; opacity:1 !important; }
-.ov-forecast-banner strong, .ov-forecast-banner h1,
-.ov-forecast-banner h2 { color:#FFFFFF !important; }
-
-
-/* Full width authenticated content: no 1400px cap and no large vacant right gutter. */
-[data-testid="stMainBlockContainer"],
-[data-testid="stMain"] .block-container,
-section.main .block-container {
-  width: 100% !important;
-  max-width: none !important;
-  padding-left: clamp(1rem, 2.25vw, 2.5rem) !important;
-  padding-right: clamp(1rem, 2.25vw, 2.5rem) !important;
-}
-[data-testid="stMainBlockContainer"] > div {max-width: none !important;}
-[data-testid="stMetric"] {height:100%;}
-@media(max-width:850px){[data-testid="stMain"] .block-container{padding-left:1rem!important;padding-right:1rem!important;}}
-
-</style>""", unsafe_allow_html=True)
 
 
 def public_site() -> None:
@@ -1181,24 +1183,37 @@ def sidebar() -> None:
         if st.button("Sign out", icon=":material/logout:", width="stretch"):
             database.drop_session(st.session_state.get("session_token"))
             database.audit(user["org_id"], user["email"], "Signed out")
-            for key in ("user", "session_token", "settings", "depot_selector", "forecast_stamps"):
-                st.session_state.pop(key, None)
+            st.session_state.clear()
             st.query_params.clear()
-            # The authenticated route is not part of the public navigation.
-            # Reset the URL to the main script before rendering public pages.
-            st.rerun()
+            st.switch_page(root_page)
 
 
-# ------------------------------------------------------------------ sign-in state
-if "user" not in st.session_state:
-    restored = database.resolve_session(st.query_params.get("session"))
-    if restored:
-        st.session_state["user"] = restored
-        st.session_state["session_token"] = st.query_params.get("session")
+# Never restore authentication from a URL bearer token.
+if "session" in st.query_params:
+    st.query_params.clear()
+
 
 def optivolt_public_home() -> None:
     """Prospective-customer landing page; no model inference or demo-depot data."""
     st.markdown("""<style>
+    /* Scoped public CTA contrast; override nested theme text colours. */
+    section[data-testid="stMain"] .st-key-ov_home_signup button:not(:disabled),
+    section[data-testid="stMain"] .st-key-ov_home_signup button:not(:disabled) * {
+        color:#FFFFFF !important; -webkit-text-fill-color:#FFFFFF !important;
+        font-weight:750 !important; opacity:1 !important;
+    }
+    section[data-testid="stMain"] .st-key-ov_home_signup button:not(:disabled) {
+        background:#4F46E5 !important; background-image:none !important;
+        border:1px solid #4338CA !important;
+    }
+    section[data-testid="stMain"] .st-key-ov_home_signup button:not(:disabled):hover {
+        background:#4338CA !important;
+    }
+    section[data-testid="stMain"] .st-key-ov_home_signin_2 button:not(:disabled),
+    section[data-testid="stMain"] .st-key-ov_home_signin_2 button:not(:disabled) * {
+        color:#102B50 !important; -webkit-text-fill-color:#102B50 !important;
+        font-weight:700 !important; opacity:1 !important;
+    }
     .ov-home-hero{background:linear-gradient(116deg,#101d3e 0%,#17396b 62%,#087f8d 100%);
         color:white;border-radius:22px;padding:clamp(24px,3vw,46px);margin:8px 0 18px;
         box-shadow:0 12px 30px rgba(15,38,80,.13)}
@@ -1286,48 +1301,58 @@ def login_or_landing(view: str) -> None:
         login.render(view)
 
 
+# Keep route identities stable across authentication transitions.
+def root_view():
+    if not st.session_state.get("user"):
+        login_or_landing("landing")
+    elif services.is_admin() or services.is_owner():
+        make_optivolt_page(OPTIVOLT_SECTIONS[0][3])()
+    else:
+        settings.render()
+
+
+def public_view(view):
+    if st.session_state.get("user"):
+        st.switch_page(root_page)
+    login_or_landing(view)
+
+
+def guarded(render, admin=False, owner=False):
+    def show():
+        if not st.session_state.get("user"):
+            st.switch_page(root_page)
+        if owner and not services.is_owner():
+            st.switch_page(root_page)
+        if admin and not (services.is_admin() or services.is_owner()):
+            st.switch_page(root_page)
+        render()
+    return show
+
+
+root_page = st.Page(root_view, title="Overview", icon=":material/home:", default=True)
+public_pages = [root_page,
+    st.Page(lambda: public_view("signin"), title="Sign in", url_path="sign-in"),
+    st.Page(lambda: public_view("signup"), title="Create account", url_path="create-account"),
+    st.Page(lambda: public_view("landing"), title="Home", url_path="welcome"),
+]
+st.session_state["_public_nav_pages"] = dict(zip(("landing", "signin", "signup"), public_pages[:3]))
+section_pages = {OPTIVOLT_SECTIONS[0][3]: root_page}
+dashboard_pages = [root_page]
+for label, path, icon, section in OPTIVOLT_SECTIONS:
+    page = st.Page(guarded(make_optivolt_page(section), admin=True), title=label, icon=icon, url_path=path)
+    if section != OPTIVOLT_SECTIONS[0][3]:
+        dashboard_pages.append(page)
+        section_pages[section] = page
+    else:
+        overview_alias = page
+settings_page = st.Page(guarded(settings.render), title="Users & Settings", icon=":material/manage_accounts:", url_path="workspace-settings")
+owner_page = st.Page(guarded(platform.render, owner=True), title="Platform Administration", icon=":material/admin_panel_settings:", url_path="platform")
+current = st.navigation(public_pages + dashboard_pages[1:] + [overview_alias, settings_page, owner_page], position="hidden")
 if not st.session_state.get("user"):
-    # Registered pages are the single source of truth for all public buttons.
-    # Changing only ``public_view`` is insufficient: Streamlit reruns the
-    # selected page and previously reset it to its original value.
-    public_pages = [
-        st.Page(lambda: login_or_landing("landing"), title="Home", icon=":material/home:", url_path="welcome", default=True),
-        st.Page(lambda: login_or_landing("signin"), title="Sign in", icon=":material/login:", url_path="sign-in"),
-        st.Page(lambda: login_or_landing("signup"), title="Create account", icon=":material/person_add:", url_path="create-account"),
-    ]
-    st.session_state["_public_nav_pages"] = dict(zip(("landing", "signin", "signup"), public_pages))
-    try:
-        st.navigation(public_pages, position="sidebar", expanded=True).run()
-    except st.errors.StreamlitPageNotFoundError:
-        # Older login.py redirects to "app.py", which is not a registered
-        # page in the public navigation. A successful login has already
-        # populated the user session, so rerun to rebuild authenticated pages.
-        if st.session_state.get("user"):
-            st.rerun()
-        # For stale bookmarks or invalid public URLs, return to public home.
-        st.query_params.clear()
-        st.rerun()
+    st.markdown("""<style>[data-testid='stSidebar'],[data-testid='stSidebarCollapsedControl'],[data-testid='stExpandSidebarButton']{display:none!important}</style>""", unsafe_allow_html=True)
+    current.run()
     st.stop()
 
-if st.session_state.get("session_token"):
-    st.query_params["session"] = st.session_state["session_token"]  # keep the session across reloads
-
-# ---------------------------------------------------------------------- dashboard
-pages = []
-section_pages = {}
-if services.is_admin() or services.is_owner():
-    for idx, (label, path, icon, section) in enumerate(OPTIVOLT_SECTIONS):
-        page = st.Page(make_optivolt_page(section), title=label, icon=icon,
-                       url_path=path, default=(idx == 0))
-        pages.append(page)
-        section_pages[section] = page
-
-# Unified Settings/Users and depot management; no XGBoost forecast pages exposed.
-pages.extend([
-    st.Page(settings.render, title="Users & Settings", icon=":material/manage_accounts:", url_path="workspace-settings"),
-])
-if services.is_owner():
-    pages.append(st.Page(platform.render, title="Platform Administration", icon=":material/admin_panel_settings:", url_path="platform"))
 # Full-width workspace styling is deliberately applied ONLY after login.
 # The original DepotWatt-style public welcome and sign-in layouts keep their
 # own narrower, intentional max-width rules.
@@ -1440,11 +1465,12 @@ section[data-testid="stMain"] [data-testid="stCaptionContainer"] p {
 </style>""", unsafe_allow_html=True)
 st.logo(str(config.ASSETS_DIR / "logo.svg"), size="large", icon_image=ICON)
 st.session_state["_optivolt_pages_by_section"] = section_pages
-try:
-    current = st.navigation(pages, position="sidebar", expanded=True)
-except st.errors.StreamlitPageNotFoundError:
-    # Sign-in changes the available page set. Go directly to the authenticated
-    # overview instead of briefly showing a stale public route or error page.
-    st.switch_page(pages[0])
+with st.sidebar:
+    if services.is_admin() or services.is_owner():
+        for page in dashboard_pages:
+            st.page_link(page)
+    st.page_link(settings_page)
+    if services.is_owner():
+        st.page_link(owner_page)
 sidebar()
 current.run()
