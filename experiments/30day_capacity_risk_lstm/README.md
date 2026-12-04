@@ -1,3 +1,5 @@
+> **Current portal relationship:** This archived probability classifier is not LSTM 2 in the operational portal. Preserve its original results; do not use them as numerical demand forecast accuracy.
+
 # Nine-depot 30-day capacity-exceedance risk LSTM — ORIGINAL EXPERIMENT EVIDENCE
 
 This is the original experiment created during prior analysis. The original training script was located in `90day_daily_resolution_LSTM_improvement.zip`. 
@@ -19,7 +21,7 @@ Reads `heldout_comparison.csv`, computes confusion counts, probability MAE and B
 
 ## Full model training (optional)
 
-`python train_90day_daily_resolution_lstm.py`
+`python 30day_capacity_risk_lstm/train_90day_daily_resolution_lstm.py` (from this outer experiment folder; the script is in the nested folder)
 
 The nine original depot CSV files are under `data/`, and the adapted script produces output in `rerun_outputs/`. Requires Python, numpy, pandas, Keras 3 and PyTorch backend. It trains a new model. Even with the original seed, hardware/library differences can give different probabilities; do not present a fresh rerun as the original experiment without comparing results. The model was trained with Keras backend **torch** (not TensorFlow). Source script uses seed 2032, 90 days of daily features plus 10 recent-demand statistics, validation-selected threshold 0.825, weighted binary loss and early stopping.
 

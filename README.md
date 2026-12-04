@@ -1,237 +1,109 @@
-# ⚡ Optivolt — EV Depot Demand Forecasting & Grid Capacity Planning
+# Optivolt — EV Depot Intelligence Portal
 
-## Project Overview
+Optivolt is a Python and Streamlit application for electric vehicle (EV) depot electricity-demand forecasting, grid-capacity assessment and fleet electrification planning. Developed as an applied machine-learning project for End-Point Assessment (EPA), it combines historical demand analysis, depot-specific LSTM models, model lifecycle management and interactive decision support. It is a research and demonstration system, not a certified operational grid-control platform.
 
-**Optivolt** is an interactive machine-learning application developed using Python and Streamlit to forecast electricity demand at electric vehicle (EV) depots and support grid-capacity planning.
+## Objectives
 
-The project combines historical electricity-demand data, LSTM neural networks, capacity-risk assessment and interactive visualisations to help users understand electricity consumption patterns and evaluate potential infrastructure constraints.
+- Analyse quarter-hourly depot electricity demand and data quality.
+- Compare forecasting models using chronological held-out evidence and nine evaluation criteria.
+- Forecast demand across short and long horizons and identify potential capacity constraints.
+- Assess fleet expansion and managed charging scenarios without changing the underlying baseline forecast.
+- Support registration of additional depots, dataset updates, model training, evaluation and controlled activation.
 
+## Portal functionality
 
-🌐 [Launch the Live Optivolt Application](https://optivoltproject-5dedagmozeh9mojotdd2kd.streamlit.app/)
+| Page | Purpose |
+|---|---|
+| Overview | Depot and application summary |
+| Depot Setup | Register depots, configure capacity, upload and validate historical observations, train candidate models and manage versions |
+| Demand Prediction | Select a depot and horizon, generate forecasts, inspect demand, energy, capacity headroom and historical reliability evidence |
+| Fleet Growth & Capacity Planning | Reuse the demand forecast and test combined growth and charging assumptions |
+| Model Performance | Inspect held-out metrics, comparisons, plots and model limitations |
+| System Alerts | Review capacity warnings derived from the saved forecast |
+| Reports | Review forecast and capacity assessment outputs |
+| Archive History | Review saved dataset and model version records |
+| Admin Settings / Users & Settings | Manage application settings and authorised workspace access |
 
-💻 [View the GitHub Repository](https://github.com/charlyclassy/Optivolt_project)
+The portal includes sign-in, account registration and workspace management. Persistent login and startup navigation are areas of ongoing improvement; cloud-local storage is not guaranteed to survive restarts.
 
+## Forecasting methods
 
-## Project Objectives
-
-- Analyse historical electricity-demand patterns across EV depots.
-- Develop and evaluate machine-learning forecasting models.
-- Predict future electricity demand using LSTM neural networks.
-- Identify periods of potential grid-capacity risk.
-- Evaluate the impact of EV fleet expansion.
-- Provide accessible, interactive dashboards for electricity-demand planning.
-
-## Key Features
-
-### 1. Electricity Demand Forecasting
-
-Optivolt uses **two trained LSTM models across three forecasting methods**, supporting prediction horizons from 24 hours to 30 days.
-
-| Forecasting Method | Horizon | Approach |
+| Method | Supported horizon | Approach |
 |---|---|---|
-| LSTM 1 — Short-term forecast | 24, 48 and 72 hours | Recursive forecasting using a trained short-term LSTM |
-| LSTM 1 — Hybrid forecast | 7 and 14 days | First 72 hours predicted by LSTM 1; remaining days estimated using historical demand profiles |
-| LSTM 2 — Long-term forecast | 30 days | Direct multi-step forecasting using a separately trained long-term LSTM |
+| LSTM 1 | 2, 4, 6, 12, 24, 48, 72 hours | Recursive quarter-hour predictions using the preceding 96 readings (24 hours) |
+| Hybrid | 7 and 14 days | LSTM 1 for the first 72 hours followed by historical demand profiles |
+| LSTM 2 | 30 days (720 hours) | Separate direct multi-output model: 60 complete days of input, 2,880 quarter-hour output values |
 
-The short-term model uses 96 previous readings, equivalent to 24 hours of electricity-demand observations at 15-minute intervals.
+Method selection is rule-based, according to horizon, model availability and input suitability; it is not a competition that automatically selects the model with the lowest error. A hybrid fallback may be used where the dedicated long-term model cannot be used. The actual method should be identified in the forecast output. LSTM 2 requires 60 consecutive complete days ending at 23:45 and predicts from the latest observation. Future-date simulations may use historical profiles; these are not live measurements. Hybrid forecasting is not a third trained neural network.
 
-The long-term model uses a longer historical input window to generate a direct 30-day forecast.
+## Data and depot configuration
 
-Optivolt selects the appropriate forecasting method according to the chosen horizon and model availability. Where an alternative method is required, the application should identify the method actually used.
+The original demonstration uses historical UK Power Networks (UKPN) Optimise Prime demand datasets at 15-minute resolution. The following default planning thresholds are configurable assumptions, not verified physical connection ratings.
 
-### 2. Grid Capacity Risk Assessment
+| Depot | Default capacity (kW) |
+|---|---:|
+| Bexleyheath | 17 |
+| Camden | 21 |
+| Dartford | 45 |
+| Islington | 13 |
+| Mount Pleasant | 260 |
+| Orpington | 14 |
+| Premier Park | 70 |
+| Victoria | 29 |
+| Whitechapel | 55 |
 
-The application compares predicted electricity demand against configurable grid-capacity limits.
+Additional depots can be registered with their own data and capacity settings. Dataset checks, chronological partitioning, candidate training and explicit model activation support a controlled model lifecycle. Model artefacts, scaling parameters and evaluation metadata must remain associated with the correct depot and version. Training is separate from ordinary forecast generation. Synthetic training augmentation in research experiments is distinct from synthetic future-date simulation in the portal.
 
-Forecast results include:
+## Capacity and fleet planning
 
-- Highest predicted electricity demand (kW).
-- Configured grid capacity (kW).
-- Minimum spare grid capacity (kW).
-- Total predicted energy consumption (kWh).
-- Estimated duration of capacity exceedances.
-- Busiest predicted demand period.
-- Demand and grid-capacity visualisations.
+The portal compares forecast demand with configured capacity and a warning threshold (normally 80% of capacity). Outputs include peak demand (kW), energy (kWh), spare capacity (kW and percentage), utilisation, historical observed peaks and percentile-based risk context where available, and cumulative warning/breach exposure. Warning exposure includes breach exposure; it is not necessarily continuous or a countdown.
 
-These indicators help identify periods when electricity demand may approach or exceed the available capacity.
+Fleet planning can combine demand growth, fixed site load, coincidence uplift, managed charging reduction, flexible charging, charging time shifts, temporary surges and peak-period load caps. These are hypothetical assumptions rather than verified charging schedules. Energy suppressed by a load cap may need to be delivered later or elsewhere. Alerts and reports reuse the selected depot's saved forecast rather than independently fitting another model.
 
-### 3. EV Fleet Growth Scenarios
+## Model evaluation
 
-Optivolt allows users to investigate how EV fleet expansion may affect electricity demand.
-
-Users can apply demand-growth assumptions to explore potential future electricity requirements and identify possible capacity constraints.
-
-For future-date simulations, historical demand patterns may be used to construct synthetic input readings.
-
-**Synthetic readings represent simulated electricity demand, not verified live depot measurements.**
-
-The application uses saved forecasting models for prediction without retraining them each time a forecast is generated.
-
-### 4. Machine Learning Model Evaluation
-
-Optivolt supports comparison of forecasting approaches, including:
-
-| Model | Purpose |
+| Criterion | Preferred direction |
 |---|---|
-| Previous-day baseline | Reference forecasting method |
-| Random Forest | Ensemble machine-learning approach |
-| XGBoost | Gradient-boosted regression |
-| LSTM 1 | Short-term electricity-demand forecasting |
-| LSTM 2 | Direct long-term electricity-demand forecasting |
+| Mean absolute error (MAE, kW) | Lower |
+| Root mean squared error (RMSE, kW) | Lower |
+| R² | Higher |
+| Capacity-breach recall | Higher |
+| False alarm ratio (FP / predicted alerts) | Lower |
+| F1 score | Higher |
+| Balanced accuracy | Higher |
+| Peak-demand MAE (kW) | Lower |
+| Training duration (seconds) | Lower, among trained models |
 
-Model evaluation includes:
+Confusion matrices, actual-versus-predicted plots, residuals and baseline comparisons provide additional context. Undefined or unrecorded metrics should remain unavailable, not be replaced by zero. A persistence baseline requires no model fitting. Peak-error definitions and evaluation horizons must be stated with each result.
 
-- Mean Absolute Error (MAE).
-- Root Mean Squared Error (RMSE).
-- R² score.
-- Peak-demand prediction error.
-- Capacity-breach detection.
-- Confusion matrices and classification metrics, where applicable.
+The original Bexleyheath four-model comparison uses previous-day persistence, Random Forest, XGBoost and LSTM. The separate synthetic-augmented research run in `experiments/` is not the same evaluation as the portal's original saved-model comparison. For registered LSTM 1 candidates, held-out one-step (15-minute) metrics do not establish recursive multi-step accuracy. Direct LSTM 2 metrics describe 30-day forecast windows; overlapping windows count forecast instances, not unique events. Hybrid forecast accuracy is not established by either model's standalone scores.
 
-These metrics help assess forecasting accuracy and the reliability of grid-capacity warnings.
+See [Experiment evidence and provenance](experiments/README.md) for results, reproduction instructions and distinctions between research and deployed models.
 
-### 5. Interactive Dashboard and Depot Management
+## Technology
 
-The Streamlit dashboard brings together:
+Python, Streamlit, pandas, NumPy, TensorFlow/Keras, scikit-learn, XGBoost, Plotly and GitHub. Offline research scripts additionally use Matplotlib and Keras with a PyTorch backend. The portal is designed for Streamlit Community Cloud deployment.
 
-- Depot selection and management.
-- Historical electricity-demand analysis.
-- Forecast horizon configuration.
-- Automatic forecasting-method selection.
-- Future-demand scenario planning.
-- Grid-capacity monitoring.
-- Interactive forecast visualisations.
-- Model performance evaluation.
+## Run locally (Windows PowerShell)
 
-New depots require suitable historical observations and compatible model availability before forecasts can be generated.
+Clone or open the current repository using its actual GitHub URL. From the repository root:
 
-## Dataset
-
-The project uses historical electricity-demand data associated with the **UK Power Networks (UKPN) Optimise Prime project**.
-
-The dataset includes electricity-demand observations recorded at 15-minute intervals across nine depot locations.
-
-Historical observations are used to analyse electricity consumption patterns, prepare model inputs, train forecasting models and evaluate prediction accuracy.
-
-Additional synthetic demand data has also been explored for experimental model training and scenario analysis.
-
-Experimental synthetic-data-augmented models are maintained separately from the original trained models and are not automatically treated as production-ready.
-
-## Technologies Used
-
-| Technology | Application |
-|---|---|
-| Python | Application development |
-| Streamlit | Interactive web dashboard |
-| Pandas | Data preparation and analysis |
-| NumPy | Numerical processing |
-| TensorFlow / Keras | LSTM neural networks |
-| Scikit-learn | Machine-learning models and evaluation |
-| XGBoost | Gradient-boosted forecasting |
-| Plotly | Interactive visualisations |
-| GitHub | Version control and source-code hosting |
-| Streamlit Community Cloud | Web application deployment |
-
-## Forecasting Methodology
-
-The Optivolt forecasting workflow consists of:
-
-1. Loading historical depot electricity-demand observations.
-2. Validating timestamps and preparing demand data.
-3. Analysing historical consumption patterns.
-4. Preparing time-series sequences and model inputs.
-5. Loading the appropriate saved forecasting model.
-6. Selecting the forecasting method according to the prediction horizon.
-7. Generating electricity-demand predictions.
-8. Comparing predicted demand against configured grid-capacity limits.
-9. Displaying forecasts, summary indicators and capacity warnings.
-
-### Short-Term Forecasting
-
-LSTM 1 uses the previous 24 hours of observations to generate recursive electricity-demand predictions for 24, 48 or 72 hours.
-
-### Hybrid Forecasting
-
-For 7-day and 14-day predictions, Optivolt combines recursive LSTM 1 predictions for the first 72 hours with historical demand profiles for the remaining period.
-
-This is a hybrid forecasting method, not a third trained LSTM model.
-
-### Long-Term Forecasting
-
-LSTM 2 is a separately trained long-term forecasting model designed to predict 30 days of electricity demand directly using a longer historical input sequence.
-
-Its use depends on the availability of suitable input data and model artefacts.
-
-### Future-Demand Simulation
-
-Future-demand scenarios may use historical depot patterns to construct synthetic input readings for a selected future period.
-
-Fleet-growth adjustments allow users to explore hypothetical increases in electricity demand.
-
-These scenarios support planning and demonstration but should not be interpreted as live operational forecasts.
-
-## Running the Application Locally
-
-Clone the repository:
-
-```bash
-git clone https://github.com/charlyclassy/Optivolt-Project.git
-cd Optivolt-Project
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -m streamlit run app.py
 ```
 
-Install the required Python packages:
+Use the Python version supported by the repository dependencies. Keep datasets, saved model artefacts and configuration in their expected locations. Configure any required secrets privately; never commit credentials. On Streamlit Community Cloud select the current repository, branch and `app.py` entry point. Use the current deployment URL from the dashboard; old URLs have intentionally been omitted following the repository rename.
 
-```bash
-pip install -r requirements.txt
-```
+## Limitations and future work
 
-Launch the application using the configured Streamlit entry-point file:
-
-```bash
-streamlit run depot_updates.py
-```
-
-The application requires its supporting datasets, saved model files and dependencies to be available in their expected locations.
-
-## Live Application
-
-Optivolt is deployed using Streamlit Community Cloud.
-
-**[Open Optivolt](https://optivolt-project-4htmec97k5xzsa25mvtfeq.streamlit.app/)**
-
-The deployed application uses the version of the code and supporting files available in its configured GitHub repository and branch.
-
-## Limitations
-
-- Forecast accuracy depends on the quality and representativeness of historical data.
-- Historical observations may not reflect current depot operating conditions.
-- Recursive forecasting errors can accumulate over longer prediction horizons.
-- Hybrid forecasts rely partly on historical demand profiles.
-- Synthetic data represents simulated demand rather than verified real-time measurements.
-- Long-term LSTM predictions require suitable historical input sequences.
-- Fleet-growth scenarios depend on assumptions about future electricity consumption.
-- Grid-capacity warnings are planning indicators rather than guarantees of operational safety.
-
-## Future Improvements
-
-Potential future development includes:
-
-- Integration with live smart-meter and depot electricity-demand readings.
-- Further validation of long-term LSTM forecasting performance.
-- Evaluation of synthetic-data-augmented forecasting models.
-- Incorporation of weather and EV charging-schedule information.
-- Improved peak-demand prediction and uncertainty estimation.
-- Expanded fleet-growth and charging-infrastructure scenarios.
-- Additional depot datasets and forecasting capabilities.
-
-## Project Summary
-
-Optivolt demonstrates how data analytics, deep learning and interactive application development can support electricity-demand forecasting and grid-capacity planning for EV depots.
-
-By combining two trained LSTM models, three forecasting methods, future-demand simulations and capacity-risk visualisations, the application provides a research and planning tool for exploring EV depot electricity requirements.
-
-The project is intended for forecasting research, demonstration and decision support rather than certified real-time grid operation.
-
----
+- Historical data may not represent current operations; source readings and simulated profiles must be distinguished.
+- Recursive errors can accumulate, historical profiles can miss unusual peaks, and low average error does not guarantee breach detection.
+- Capacity limits are planning assumptions. Forecasts and alerts are not guarantees of operational safety.
+- New depots require adequate history, compatible active models and saved metadata. Not every legacy model has all nine metrics recorded.
+- Cloud-local accounts, uploads, forecasts and model versions may require backups or durable storage.
+- Future work includes independent horizon-specific validation, improved peak detection and uncertainty estimates, live metering integration, weather and charging schedules, durable storage and improved authentication/navigation.
 
 **Optivolt — Forecasting electricity demand. Supporting smarter EV depot planning.**
